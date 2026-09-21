@@ -1,0 +1,42 @@
+name: SAST
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  sast:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install scanner
+        run: python3 -m pip install semgrep==1.177.0
+
+      - name: Scan
+        run: |
+          semgrep scan \
+            --config=auto \
+            --metrics=off \
+            --sarif-output=sast.sarif
+
+      - name: Install reviewdog
+        uses: reviewdog/action-setup@d8edfce3dd5e1ec6978745e801f9c50b5ef80252 # v1.4.0
+
+      - name: Review findings
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          reviewdog \
+            -f=sarif \
+            -name="sast" \
+            -reporter=github-pr-review \
+            -filter-mode=added \
+            -fail-level=none \
+            < sast.sarif
