@@ -6,19 +6,9 @@ The project currently targets NFSv3, with possible NFSv4 support later.
 
 ## Status
 
-Early development. The public API is not stable yet.
+Early development.
 
-## Installation
-
-```sh
-npm install enefes
-```
-
-## Usage
-
-The high-level NFS client API is still under development.
-
-Low-level protocol components may also be exposed for direct access to XDR and RPC primitives.
+The NFS client API is not available yet, and the package is not ready for installation or general use.
 
 ## Runtime support
 
