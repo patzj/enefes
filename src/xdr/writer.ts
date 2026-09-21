@@ -88,6 +88,15 @@ export class XdrWriter {
     this.writeFixedOpaque(value);
   }
 
+  writeString(value: string): void {
+    if (typeof value !== "string") {
+      throw new TypeError("XDR string must be a string");
+    }
+
+    const bytes = new TextEncoder().encode(value);
+    this.writeOpaque(bytes);
+  }
+
   bytes(): Uint8Array {
     return new Uint8Array(this.buffer, 0, this.offset);
   }

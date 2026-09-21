@@ -482,6 +482,81 @@ describe("XdrWriter", () => {
     });
   });
 
+  describe("writeString", () => {
+    it("writes the UTF-8 byte length followed by padded bytes", () => {
+      const writer = new XdrWriter();
+      writer.writeString("foo");
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0,
+        0,
+        0,
+        3,
+        0x66,
+        0x6f,
+        0x6f,
+        0,
+      ]);
+    });
+
+    it("uses the UTF-8 byte length instead of the character count", () => {
+      const writer = new XdrWriter();
+      writer.writeString("é");
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0,
+        0,
+        0,
+        2,
+        0xc3,
+        0xa9,
+        0,
+        0,
+      ]);
+    });
+
+    it("writes a zero length for an empty string", () => {
+      const writer = new XdrWriter();
+      writer.writeString("");
+
+      expect(Array.from(writer.bytes())).toEqual([0, 0, 0, 0]);
+    });
+
+    it("appends length-prefixed strings", () => {
+      const writer = new XdrWriter();
+      writer.writeString("a");
+      writer.writeString("bc");
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0,
+        0,
+        0,
+        1,
+        0x61,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0x62,
+        0x63,
+        0,
+        0,
+      ]);
+    });
+
+    it("rejects non-string values without writing a length", () => {
+      const writer = new XdrWriter();
+
+      expect(() => writer.writeString(1 as unknown as string)).toThrow(
+        TypeError,
+      );
+      expect(Array.from(writer.bytes())).toEqual([]);
+    });
+  });
+
   describe("bytes", () => {
     it("returns an empty array when nothing has been written", () => {
       const writer = new XdrWriter();

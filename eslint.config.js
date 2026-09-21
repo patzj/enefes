@@ -14,9 +14,7 @@ export default [
         },
       },
       globals: {
-        describe: "readonly",
-        expect: "readonly",
-        it: "readonly",
+        TextEncoder: "readonly",
       },
     },
   },
