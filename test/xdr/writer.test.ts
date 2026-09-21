@@ -375,6 +375,113 @@ describe("XdrWriter", () => {
     });
   });
 
+  describe("writeFixedOpaque", () => {
+    it("writes bytes followed by zero padding", () => {
+      const writer = new XdrWriter();
+      writer.writeFixedOpaque(Uint8Array.of(0x12, 0x34, 0x56));
+
+      expect(Array.from(writer.bytes())).toEqual([0x12, 0x34, 0x56, 0]);
+    });
+
+    it("does not add padding when the length is a multiple of four", () => {
+      const writer = new XdrWriter();
+      writer.writeFixedOpaque(Uint8Array.of(0x12, 0x34, 0x56, 0x78));
+
+      expect(Array.from(writer.bytes())).toEqual([0x12, 0x34, 0x56, 0x78]);
+    });
+
+    it("writes no bytes for an empty value", () => {
+      const writer = new XdrWriter();
+      writer.writeFixedOpaque(new Uint8Array());
+
+      expect(Array.from(writer.bytes())).toEqual([]);
+    });
+
+    it("appends padded values", () => {
+      const writer = new XdrWriter();
+      writer.writeFixedOpaque(Uint8Array.of(0x12));
+      writer.writeFixedOpaque(Uint8Array.of(0x34, 0x56));
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0x12,
+        0,
+        0,
+        0,
+        0x34,
+        0x56,
+        0,
+        0,
+      ]);
+    });
+
+    it("rejects non-Uint8Array values", () => {
+      const writer = new XdrWriter();
+
+      expect(() => writer.writeFixedOpaque([0x12] as unknown as Uint8Array)).toThrow(
+        TypeError,
+      );
+    });
+  });
+
+  describe("writeOpaque", () => {
+    it("writes the byte length followed by padded bytes", () => {
+      const writer = new XdrWriter();
+      writer.writeOpaque(Uint8Array.of(0x12, 0x34, 0x56));
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0,
+        0,
+        0,
+        3,
+        0x12,
+        0x34,
+        0x56,
+        0,
+      ]);
+    });
+
+    it("writes a zero length for an empty value", () => {
+      const writer = new XdrWriter();
+      writer.writeOpaque(new Uint8Array());
+
+      expect(Array.from(writer.bytes())).toEqual([0, 0, 0, 0]);
+    });
+
+    it("appends length-prefixed values", () => {
+      const writer = new XdrWriter();
+      writer.writeOpaque(Uint8Array.of(0x12));
+      writer.writeOpaque(Uint8Array.of(0x34, 0x56));
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0,
+        0,
+        0,
+        1,
+        0x12,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        2,
+        0x34,
+        0x56,
+        0,
+        0,
+      ]);
+    });
+
+    it("rejects non-Uint8Array values without writing a length", () => {
+      const writer = new XdrWriter();
+
+      expect(() => writer.writeOpaque([0x12] as unknown as Uint8Array)).toThrow(
+        TypeError,
+      );
+      expect(Array.from(writer.bytes())).toEqual([]);
+    });
+  });
+
   describe("bytes", () => {
     it("returns an empty array when nothing has been written", () => {
       const writer = new XdrWriter();

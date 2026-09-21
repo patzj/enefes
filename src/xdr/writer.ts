@@ -1,3 +1,5 @@
+import { paddingSize } from "./utils";
+
 export class XdrWriter {
   private buffer: ArrayBuffer;
   private view: DataView;
@@ -62,6 +64,28 @@ export class XdrWriter {
     }
 
     this.writeUint32(value ? 1 : 0);
+  }
+
+  writeFixedOpaque(value: Uint8Array): void {
+    if (!(value instanceof Uint8Array)) {
+      throw new TypeError("XDR fixed opaque must be a Uint8Array");
+    }
+
+    // TODO: ensure capacity
+    const bytes = new Uint8Array(this.buffer);
+    bytes.set(value, this.offset);
+    
+    const length = value.length;
+    this.offset += length + paddingSize(length);
+  }
+
+  writeOpaque(value: Uint8Array): void {
+    if (!(value instanceof Uint8Array)) {
+      throw new TypeError("XDR opaque must be a Uint8Array");
+    }
+
+    this.writeUint32(value.length);
+    this.writeFixedOpaque(value);
   }
 
   bytes(): Uint8Array {
