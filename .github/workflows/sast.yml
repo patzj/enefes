@@ -22,7 +22,8 @@ jobs:
       - name: Scan
         run: |
           semgrep scan \
-            --config=auto \
+            --config=p/default \
+            --oss-only \
             --metrics=off \
             --sarif-output=sast.sarif
 
