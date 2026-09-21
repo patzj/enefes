@@ -18,6 +18,16 @@ export class XdrWriter {
     this.offset += 4;
   }
 
+  writeInt32(value: number): void {
+    if (!Number.isInteger(value) || value < -0x80000000 || value > 0x7fffffff) {
+      throw new RangeError("XDR int32 out of range");
+    }
+    
+    // TODO: ensure capacity
+    this.view.setInt32(this.offset, value, false);
+    this.offset += 4;
+  }
+
   bytes(): Uint8Array {
     return new Uint8Array(this.buffer, 0, this.offset);
   }
