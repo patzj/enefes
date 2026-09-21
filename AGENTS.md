@@ -14,6 +14,8 @@
 
 # Agent Instructions
 
-- **Do not run commands.** Provide commands for the developer to run instead.
+- **Prefer safe local work.** Reading, editing, and running existing checks are allowed.
+- **Protect dependencies.** Do not install, remove, or upgrade packages unless explicitly asked.
+- **Protect external state.** Do not commit, push, publish, delete, or run remote operations unless explicitly asked.
 
 Simplicity is the ultimate sophistication.
