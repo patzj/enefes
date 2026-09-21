@@ -1,4 +1,4 @@
-import { it, describe, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import { XdrWriter } from "../../src/xdr/writer";
 
 describe("XdrWriter", () => {
