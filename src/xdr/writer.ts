@@ -18,6 +18,34 @@ export class XdrWriter {
     this.offset += 4;
   }
 
+  writeUint64(value: bigint): void {
+    if (
+      typeof value !== "bigint" ||
+      value < 0n ||
+      value > 0xffffffffffffffffn
+    ) {
+      throw new RangeError("XDR uint64 out of range");
+    }
+
+    // TODO: ensure capacity
+    this.view.setBigUint64(this.offset, value, false);
+    this.offset += 8;
+  }
+
+  writeInt64(value: bigint): void {
+    if (
+      typeof value !== "bigint" ||
+      value < -0x8000000000000000n ||
+      value > 0x7fffffffffffffffn
+    ) {
+      throw new RangeError("XDR int64 out of range");
+    }
+
+    // TODO: ensure capacity
+    this.view.setBigInt64(this.offset, value, false);
+    this.offset += 8;
+  }
+
   writeInt32(value: number): void {
     if (!Number.isInteger(value) || value < -0x80000000 || value > 0x7fffffff) {
       throw new RangeError("XDR int32 out of range");
@@ -26,6 +54,14 @@ export class XdrWriter {
     // TODO: ensure capacity
     this.view.setInt32(this.offset, value, false);
     this.offset += 4;
+  }
+
+  writeBool(value: boolean): void {
+    if (typeof value !== "boolean") {
+      throw new TypeError("XDR bool must be a boolean");
+    }
+
+    this.writeUint32(value ? 1 : 0);
   }
 
   bytes(): Uint8Array {
