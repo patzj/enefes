@@ -655,6 +655,141 @@ describe("XdrWriter", () => {
     });
   });
 
+  describe("writeFloat", () => {
+    it("writes positive values in big-endian IEEE 754 format", () => {
+      const writer = new XdrWriter();
+      writer.writeFloat(1.5);
+
+      expect(Array.from(writer.bytes())).toEqual([0x3f, 0xc0, 0, 0]);
+    });
+
+    it("writes negative values and preserves signed zero", () => {
+      const writer = new XdrWriter();
+      writer.writeFloat(-2.5);
+      writer.writeFloat(-0);
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0xc0,
+        0x20,
+        0,
+        0,
+        0x80,
+        0,
+        0,
+        0,
+      ]);
+    });
+
+    it("appends multiple values", () => {
+      const writer = new XdrWriter();
+      writer.writeFloat(1);
+      writer.writeFloat(-1);
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0x3f,
+        0x80,
+        0,
+        0,
+        0xbf,
+        0x80,
+        0,
+        0,
+      ]);
+    });
+
+    it("rejects non-number values without writing bytes", () => {
+      const writer = new XdrWriter();
+
+      expect(() => writer.writeFloat("1" as unknown as number)).toThrow(
+        TypeError,
+      );
+      expect(() => writer.writeFloat(null as unknown as number)).toThrow(
+        TypeError,
+      );
+      expect(Array.from(writer.bytes())).toEqual([]);
+    });
+  });
+
+  describe("writeDouble", () => {
+    it("writes positive values in big-endian IEEE 754 format", () => {
+      const writer = new XdrWriter();
+      writer.writeDouble(1.5);
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0x3f,
+        0xf8,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ]);
+    });
+
+    it("writes negative values and preserves signed zero", () => {
+      const writer = new XdrWriter();
+      writer.writeDouble(-2.5);
+      writer.writeDouble(-0);
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0xc0,
+        0x04,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0x80,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ]);
+    });
+
+    it("appends multiple values", () => {
+      const writer = new XdrWriter();
+      writer.writeDouble(1);
+      writer.writeDouble(-1);
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0x3f,
+        0xf0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0xbf,
+        0xf0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+      ]);
+    });
+
+    it("rejects non-number values without writing bytes", () => {
+      const writer = new XdrWriter();
+
+      expect(() => writer.writeDouble("1" as unknown as number)).toThrow(
+        TypeError,
+      );
+      expect(() => writer.writeDouble(null as unknown as number)).toThrow(
+        TypeError,
+      );
+      expect(Array.from(writer.bytes())).toEqual([]);
+    });
+  });
+
   describe("bytes", () => {
     it("returns an empty array when nothing has been written", () => {
       const writer = new XdrWriter();

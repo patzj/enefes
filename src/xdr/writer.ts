@@ -126,6 +126,26 @@ export class XdrWriter {
     }
   }
 
+  writeFloat(value: number): void {
+    if (typeof value !== "number") {
+      throw new TypeError("XDR float must be a number");
+    }
+
+    this.view.setFloat32(this.offset, value);
+    this.offset += 4;
+  }
+
+  writeDouble(value: number): void {
+    if (typeof value !== "number") {
+      throw new TypeError("XDR double must be a number");
+    }
+
+    this.view.setFloat64(this.offset, value);
+    this.offset += 8;
+  }
+
+  writeVoid(): void {}
+
   bytes(): Uint8Array {
     return new Uint8Array(this.buffer, 0, this.offset);
   }
