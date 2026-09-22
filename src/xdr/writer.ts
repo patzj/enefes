@@ -131,6 +131,7 @@ export class XdrWriter {
       throw new TypeError("XDR float must be a number");
     }
 
+    // TODO: ensure capacity
     this.view.setFloat32(this.offset, value);
     this.offset += 4;
   }
@@ -140,6 +141,7 @@ export class XdrWriter {
       throw new TypeError("XDR double must be a number");
     }
 
+    // TODO: ensure capacity
     this.view.setFloat64(this.offset, value);
     this.offset += 8;
   }
