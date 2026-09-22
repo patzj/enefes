@@ -97,6 +97,35 @@ export class XdrWriter {
     this.writeOpaque(bytes);
   }
 
+  writeEnum(value: number): void {
+    this.writeInt32(value);
+  }
+
+  writeFixedArray<T>(
+    values: readonly T[],
+    length: number,
+    writeElement: (value: T) => void,
+  ): void {
+    if (values.length !== length) {
+      throw new RangeError("XDR fixed array length mismatch");
+    }
+
+    for (const value of values) {
+      writeElement(value);
+    }
+  }
+
+  writeArray<T>(
+    values: readonly T[],
+    writeElement: (value: T) => void,
+  ): void {
+    this.writeUint32(values.length);
+
+    for (const value of values) {
+      writeElement(value);
+    }
+  }
+
   bytes(): Uint8Array {
     return new Uint8Array(this.buffer, 0, this.offset);
   }

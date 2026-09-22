@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { XdrWriter } from "../../src/xdr/writer";
 
 describe("XdrWriter", () => {
@@ -554,6 +554,104 @@ describe("XdrWriter", () => {
         TypeError,
       );
       expect(Array.from(writer.bytes())).toEqual([]);
+    });
+  });
+
+  describe("writeFixedArray", () => {
+    it("writes elements in order without a length prefix", () => {
+      const writer = new XdrWriter();
+      writer.writeFixedArray([0x12345678, -1], 2, (value) =>
+        writer.writeInt32(value),
+      );
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0x12,
+        0x34,
+        0x56,
+        0x78,
+        0xff,
+        0xff,
+        0xff,
+        0xff,
+      ]);
+    });
+
+    it("writes no bytes for an empty array", () => {
+      const writer = new XdrWriter();
+      writer.writeFixedArray([], 0, (value: never) => writer.writeInt32(value));
+
+      expect(Array.from(writer.bytes())).toEqual([]);
+    });
+
+    it("rejects a length mismatch before writing elements", () => {
+      const writer = new XdrWriter();
+      const writeElement = (value: number) => writer.writeInt32(value);
+      const writeElementSpy = vi.fn(writeElement);
+
+      expect(() => writer.writeFixedArray([1], 2, writeElementSpy)).toThrow(
+        RangeError,
+      );
+      expect(writeElementSpy).not.toHaveBeenCalled();
+      expect(Array.from(writer.bytes())).toEqual([]);
+    });
+  });
+
+  describe("writeArray", () => {
+    it("writes the element count followed by elements in order", () => {
+      const writer = new XdrWriter();
+      writer.writeArray([0x12345678, -1], (value) => writer.writeInt32(value));
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0,
+        0,
+        0,
+        2,
+        0x12,
+        0x34,
+        0x56,
+        0x78,
+        0xff,
+        0xff,
+        0xff,
+        0xff,
+      ]);
+    });
+
+    it("writes a zero count for an empty array", () => {
+      const writer = new XdrWriter();
+      writer.writeArray([], (value: never) => writer.writeInt32(value));
+
+      expect(Array.from(writer.bytes())).toEqual([0, 0, 0, 0]);
+    });
+
+    it("appends independently length-prefixed arrays", () => {
+      const writer = new XdrWriter();
+      const writeElement = (value: number) => writer.writeInt32(value);
+      writer.writeArray([1], writeElement);
+      writer.writeArray([2, 3], writeElement);
+
+      expect(Array.from(writer.bytes())).toEqual([
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        2,
+        0,
+        0,
+        0,
+        3,
+      ]);
     });
   });
 
