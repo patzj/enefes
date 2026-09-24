@@ -804,4 +804,25 @@ describe("XdrWriter", () => {
       expect(Array.from(writer.bytes())).toEqual([0x12, 0x34, 0x56, 0x78]);
     });
   });
+  describe("capacity", () => {
+    it("allows a full buffer and rejects a following fixed-width value", () => {
+      const writer = new XdrWriter();
+      writer.writeFixedOpaque(new Uint8Array(1024));
+
+      expect(Array.from(writer.bytes())).toHaveLength(1024);
+      expect(() => writer.writeUint32(1)).toThrow("XDR buffer not writable");
+      expect(Array.from(writer.bytes())).toHaveLength(1024);
+    });
+
+    it("rejects padded opaque data before writing any of it", () => {
+      const writer = new XdrWriter();
+      writer.writeFixedOpaque(new Uint8Array(1021));
+
+      expect(() => writer.writeFixedOpaque(Uint8Array.of(1))).toThrow(
+        "XDR buffer not writable",
+      );
+      expect(Array.from(writer.bytes())).toHaveLength(1024);
+    });
+  });
+
 });

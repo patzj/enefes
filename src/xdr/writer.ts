@@ -1,8 +1,8 @@
 import { paddingSize } from "./utils";
 
 export class XdrWriter {
-  private buffer: ArrayBuffer;
-  private view: DataView;
+  private readonly buffer: ArrayBuffer;
+  private readonly view: DataView;
   private offset = 0;
 
   constructor() {
@@ -15,7 +15,7 @@ export class XdrWriter {
       throw new RangeError("XDR uint32 out of range");
     }
 
-    // TODO: ensure capacity
+    this.ensureWritable(4);
     this.view.setUint32(this.offset, value, false);
     this.offset += 4;
   }
@@ -29,7 +29,7 @@ export class XdrWriter {
       throw new RangeError("XDR uint64 out of range");
     }
 
-    // TODO: ensure capacity
+    this.ensureWritable(8);
     this.view.setBigUint64(this.offset, value, false);
     this.offset += 8;
   }
@@ -43,7 +43,7 @@ export class XdrWriter {
       throw new RangeError("XDR int64 out of range");
     }
 
-    // TODO: ensure capacity
+    this.ensureWritable(8);
     this.view.setBigInt64(this.offset, value, false);
     this.offset += 8;
   }
@@ -52,8 +52,8 @@ export class XdrWriter {
     if (!Number.isInteger(value) || value < -0x80000000 || value > 0x7fffffff) {
       throw new RangeError("XDR int32 out of range");
     }
-    
-    // TODO: ensure capacity
+
+    this.ensureWritable(4);
     this.view.setInt32(this.offset, value, false);
     this.offset += 4;
   }
@@ -71,12 +71,13 @@ export class XdrWriter {
       throw new TypeError("XDR fixed opaque must be a Uint8Array");
     }
 
-    // TODO: ensure capacity
+    const length = value.length;
+    const padding = paddingSize(length);
+    this.ensureWritable(length + padding);
+
     const bytes = new Uint8Array(this.buffer);
     bytes.set(value, this.offset);
-    
-    const length = value.length;
-    this.offset += length + paddingSize(length);
+    this.offset += length + padding;
   }
 
   writeOpaque(value: Uint8Array): void {
@@ -131,7 +132,7 @@ export class XdrWriter {
       throw new TypeError("XDR float must be a number");
     }
 
-    // TODO: ensure capacity
+    this.ensureWritable(4);
     this.view.setFloat32(this.offset, value);
     this.offset += 4;
   }
@@ -141,7 +142,7 @@ export class XdrWriter {
       throw new TypeError("XDR double must be a number");
     }
 
-    // TODO: ensure capacity
+    this.ensureWritable(8);
     this.view.setFloat64(this.offset, value);
     this.offset += 8;
   }
@@ -150,5 +151,11 @@ export class XdrWriter {
 
   bytes(): Uint8Array {
     return new Uint8Array(this.buffer, 0, this.offset);
+  }
+
+  private ensureWritable(length: number): void {
+    if (length > this.buffer.byteLength - this.offset) {
+      throw new RangeError("XDR buffer not writable");
+    }
   }
 }

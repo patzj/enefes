@@ -23,6 +23,7 @@ export default [
         },
       },
       globals: {
+        TextDecoder: "readonly",
         TextEncoder: "readonly",
       },
     },
