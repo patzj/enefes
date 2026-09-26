@@ -472,13 +472,13 @@ describe("XdrWriter", () => {
       ]);
     });
 
-    it("delegates non-Uint8Array validation after writing the length", () => {
+    it("rejects non-Uint8Array values without writing a length", () => {
       const writer = new XdrWriter(1024);
 
       expect(() => writer.writeOpaque([0x12] as unknown as Uint8Array)).toThrow(
         TypeError,
       );
-      expect(Array.from(writer.bytes())).toEqual([0, 0, 0, 1]);
+      expect(Array.from(writer.bytes())).toEqual([]);
     });
   });
 
