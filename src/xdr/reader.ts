@@ -4,8 +4,13 @@ export class XdrReader {
   private readonly view: DataView;
   private offset = 0;
 
-  constructor(buffer: ArrayBuffer) {
-    this.view = new DataView(buffer);
+  constructor(bytes: Uint8Array) {
+    // Preserve XDR bounds within the RPC buffer
+    this.view = new DataView(
+      bytes.buffer,
+      bytes.byteOffset,
+      bytes.byteLength,
+    );
   }
 
   readUint32(): number {
@@ -62,9 +67,10 @@ export class XdrReader {
       }
     }
 
+    // Map the XDR offset into the RPC buffer
     const value = new Uint8Array(
       this.view.buffer,
-      this.offset,
+      this.view.byteOffset + this.offset,
       length,
     ).slice();
     this.offset += length + padding;

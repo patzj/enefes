@@ -5,15 +5,33 @@ describe("XdrReader", () => {
   describe("readUint32", () => {
     it("reads values in big-endian order", () => {
       const reader = new XdrReader(
-        Uint8Array.of(0x12, 0x34, 0x56, 0x78, 0xff, 0xff, 0xff, 0xff).buffer,
+        Uint8Array.of(0x12, 0x34, 0x56, 0x78, 0xff, 0xff, 0xff, 0xff),
       );
 
       expect(reader.readUint32()).toBe(0x12345678);
       expect(reader.readUint32()).toBe(0xffffffff);
     });
 
+    it("respects the offset and bounds of the supplied view", () => {
+      const input = Uint8Array.of(
+        0xff,
+        0x12,
+        0x34,
+        0x56,
+        0x78,
+        0xff,
+        0xff,
+        0xff,
+        0xff,
+      );
+      const reader = new XdrReader(input.subarray(1, 5));
+
+      expect(reader.readUint32()).toBe(0x12345678);
+      expect(() => reader.readUint32()).toThrow("XDR data not readable");
+    });
+
     it("rejects truncated values without consuming them", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0));
 
       expect(() => reader.readUint32()).toThrow("XDR data not readable");
       expect(() => reader.readUint32()).toThrow("XDR data not readable");
@@ -40,7 +58,7 @@ describe("XdrReader", () => {
           0xff,
           0xff,
           0xff,
-        ).buffer,
+        ),
       );
 
       expect(reader.readUint64()).toBe(0n);
@@ -48,7 +66,7 @@ describe("XdrReader", () => {
     });
 
     it("rejects truncated values without consuming them", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 0).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 0));
 
       expect(() => reader.readUint64()).toThrow("XDR data not readable");
       expect(() => reader.readUint64()).toThrow("XDR data not readable");
@@ -75,7 +93,7 @@ describe("XdrReader", () => {
           0xff,
           0xff,
           0xff,
-        ).buffer,
+        ),
       );
 
       expect(reader.readInt64()).toBe(-0x8000000000000000n);
@@ -83,7 +101,7 @@ describe("XdrReader", () => {
     });
 
     it("rejects truncated values without consuming them", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 0).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 0));
 
       expect(() => reader.readInt64()).toThrow("XDR data not readable");
       expect(() => reader.readInt64()).toThrow("XDR data not readable");
@@ -93,7 +111,7 @@ describe("XdrReader", () => {
   describe("readInt32", () => {
     it("reads signed boundary values", () => {
       const reader = new XdrReader(
-        Uint8Array.of(0x80, 0, 0, 0, 0x7f, 0xff, 0xff, 0xff).buffer,
+        Uint8Array.of(0x80, 0, 0, 0, 0x7f, 0xff, 0xff, 0xff),
       );
 
       expect(reader.readInt32()).toBe(-0x80000000);
@@ -101,7 +119,7 @@ describe("XdrReader", () => {
     });
 
     it("rejects truncated values without consuming them", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0));
 
       expect(() => reader.readInt32()).toThrow("XDR data not readable");
       expect(() => reader.readInt32()).toThrow("XDR data not readable");
@@ -111,7 +129,7 @@ describe("XdrReader", () => {
   describe("readBool", () => {
     it("reads canonical false and true values", () => {
       const reader = new XdrReader(
-        Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 1).buffer,
+        Uint8Array.of(0, 0, 0, 0, 0, 0, 0, 1),
       );
 
       expect(reader.readBool()).toBe(false);
@@ -119,14 +137,14 @@ describe("XdrReader", () => {
     });
 
     it("rejects non-canonical values without consuming them", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 2).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 2));
 
       expect(() => reader.readBool()).toThrow("XDR bool must be zero or one");
       expect(() => reader.readBool()).toThrow("XDR bool must be zero or one");
     });
 
     it("rejects truncated values without consuming them", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0));
 
       expect(() => reader.readBool()).toThrow("XDR data not readable");
       expect(() => reader.readBool()).toThrow("XDR data not readable");
@@ -135,17 +153,28 @@ describe("XdrReader", () => {
 
   describe("readFixedOpaque", () => {
     it("reads padded bytes as an independent copy", () => {
-      const input = Uint8Array.of(0x12, 0x34, 0x56, 0).buffer;
+      const input = Uint8Array.of(0x12, 0x34, 0x56, 0);
       const value = new XdrReader(input).readFixedOpaque(3);
       value[0] = 0xff;
 
       expect(Array.from(value)).toEqual([0xff, 0x34, 0x56]);
-      expect(new Uint8Array(input)[0]).toBe(0x12);
+      expect(input[0]).toBe(0x12);
+    });
+
+    it("reads from the offset of the supplied view", () => {
+      const input = Uint8Array.of(0xff, 0x12, 0x34, 0x56, 0, 0xff);
+      const reader = new XdrReader(input.subarray(1, 5));
+
+      expect(Array.from(reader.readFixedOpaque(3))).toEqual([
+        0x12,
+        0x34,
+        0x56,
+      ]);
     });
 
     it("reads empty and sequential values", () => {
       const reader = new XdrReader(
-        Uint8Array.of(0x12, 0, 0, 0, 0x34, 0x56, 0, 0).buffer,
+        Uint8Array.of(0x12, 0, 0, 0, 0x34, 0x56, 0, 0),
       );
 
       expect(Array.from(reader.readFixedOpaque(0))).toEqual([]);
@@ -156,7 +185,7 @@ describe("XdrReader", () => {
     it.each([-1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
       "rejects invalid length %s",
       (length) => {
-        const reader = new XdrReader(new ArrayBuffer(0));
+        const reader = new XdrReader(new Uint8Array());
 
         expect(() => reader.readFixedOpaque(length)).toThrow(
           "XDR length out of range",
@@ -165,13 +194,24 @@ describe("XdrReader", () => {
     );
 
     it("rejects truncated data", () => {
-      const reader = new XdrReader(Uint8Array.of(0x12, 0x34).buffer);
+      const reader = new XdrReader(Uint8Array.of(0x12, 0x34));
 
       expect(() => reader.readFixedOpaque(3)).toThrow("XDR data not readable");
     });
 
+    it("does not read payload or padding outside the supplied view", () => {
+      const input = Uint8Array.of(0xff, 0x12, 0x34, 0x56, 0, 0xff);
+
+      expect(() =>
+        new XdrReader(input.subarray(1, 3)).readFixedOpaque(3),
+      ).toThrow("XDR data not readable");
+      expect(() =>
+        new XdrReader(input.subarray(1, 2)).readFixedOpaque(1),
+      ).toThrow("XDR data not readable");
+    });
+
     it("rejects non-zero padding", () => {
-      const reader = new XdrReader(Uint8Array.of(0x12, 1, 0, 0).buffer);
+      const reader = new XdrReader(Uint8Array.of(0x12, 1, 0, 0));
 
       expect(() => reader.readFixedOpaque(1)).toThrow(
         "XDR padding must be zero",
@@ -203,7 +243,7 @@ describe("XdrReader", () => {
           0x56,
           0,
           0,
-        ).buffer,
+        ),
       );
 
       expect(Array.from(reader.readOpaque())).toEqual([]);
@@ -212,10 +252,17 @@ describe("XdrReader", () => {
     });
 
     it("preserves a consumed length when the payload is malformed", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 3, 0x12).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 3, 0x12));
 
       expect(() => reader.readOpaque()).toThrow("XDR data not readable");
       expect(() => reader.readUint32()).toThrow("XDR data not readable");
+    });
+
+    it("does not read a payload outside the supplied view", () => {
+      const input = Uint8Array.of(0xff, 0, 0, 0, 1, 0x12, 0, 0, 0);
+      const reader = new XdrReader(input.subarray(1, 5));
+
+      expect(() => reader.readOpaque()).toThrow("XDR data not readable");
     });
   });
 
@@ -235,7 +282,7 @@ describe("XdrReader", () => {
           0,
           0,
           0,
-        ).buffer,
+        ),
       );
 
       expect(reader.readString()).toBe("é");
@@ -244,7 +291,7 @@ describe("XdrReader", () => {
 
     it("preserves a consumed value when UTF-8 is malformed", () => {
       const reader = new XdrReader(
-        Uint8Array.of(0, 0, 0, 2, 0xc3, 0x28, 0, 0).buffer,
+        Uint8Array.of(0, 0, 0, 2, 0xc3, 0x28, 0, 0),
       );
 
       expect(() => reader.readString()).toThrow(TypeError);
@@ -254,7 +301,7 @@ describe("XdrReader", () => {
 
   describe("readEnum", () => {
     it("reads values as int32", () => {
-      const reader = new XdrReader(Uint8Array.of(0xff, 0xff, 0xff, 0xff).buffer);
+      const reader = new XdrReader(Uint8Array.of(0xff, 0xff, 0xff, 0xff));
 
       expect(reader.readEnum()).toBe(-1);
     });
@@ -263,7 +310,7 @@ describe("XdrReader", () => {
   describe("readFixedArray", () => {
     it("reads elements in order without a length prefix", () => {
       const reader = new XdrReader(
-        Uint8Array.of(0x12, 0x34, 0x56, 0x78, 0xff, 0xff, 0xff, 0xff).buffer,
+        Uint8Array.of(0x12, 0x34, 0x56, 0x78, 0xff, 0xff, 0xff, 0xff),
       );
       const readElement = vi.fn(() => reader.readInt32());
 
@@ -272,7 +319,7 @@ describe("XdrReader", () => {
     });
 
     it("reads an empty array without calling the element reader", () => {
-      const reader = new XdrReader(new ArrayBuffer(0));
+      const reader = new XdrReader(new Uint8Array());
       const readElement = vi.fn(() => reader.readInt32());
 
       expect(reader.readFixedArray(0, readElement)).toEqual([]);
@@ -282,7 +329,7 @@ describe("XdrReader", () => {
     it.each([-1, 1.5, Number.MAX_SAFE_INTEGER + 1])(
       "rejects invalid length %s before reading elements",
       (length) => {
-        const reader = new XdrReader(Uint8Array.of(0, 0, 0, 1).buffer);
+        const reader = new XdrReader(Uint8Array.of(0, 0, 0, 1));
         const readElement = vi.fn(() => reader.readUint32());
 
         expect(() => reader.readFixedArray(length, readElement)).toThrow(
@@ -297,14 +344,14 @@ describe("XdrReader", () => {
   describe("readArray", () => {
     it("reads the element count followed by elements", () => {
       const reader = new XdrReader(
-        Uint8Array.of(0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2).buffer,
+        Uint8Array.of(0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2),
       );
 
       expect(reader.readArray(() => reader.readUint32())).toEqual([1, 2]);
     });
 
     it("reads an empty array without calling the element reader", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 0).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 0));
       const readElement = vi.fn(() => reader.readUint32());
 
       expect(reader.readArray(readElement)).toEqual([]);
@@ -313,7 +360,7 @@ describe("XdrReader", () => {
 
     it("preserves consumed elements when input is truncated", () => {
       const reader = new XdrReader(
-        Uint8Array.of(0, 0, 0, 2, 0, 0, 0, 1).buffer,
+        Uint8Array.of(0, 0, 0, 2, 0, 0, 0, 1),
       );
 
       expect(() => reader.readArray(() => reader.readUint32())).toThrow(
@@ -324,7 +371,7 @@ describe("XdrReader", () => {
 
     it("propagates element callback errors after consumption", () => {
       const reader = new XdrReader(
-        Uint8Array.of(0, 0, 0, 1, 0, 0, 0, 1).buffer,
+        Uint8Array.of(0, 0, 0, 1, 0, 0, 0, 1),
       );
       const failure = new Error("element failed");
 
@@ -341,7 +388,7 @@ describe("XdrReader", () => {
   describe("readFloat", () => {
     it("reads big-endian values and preserves signed zero", () => {
       const reader = new XdrReader(
-        Uint8Array.of(0x3f, 0xc0, 0, 0, 0x80, 0, 0, 0).buffer,
+        Uint8Array.of(0x3f, 0xc0, 0, 0, 0x80, 0, 0, 0),
       );
 
       expect(reader.readFloat()).toBe(1.5);
@@ -349,7 +396,7 @@ describe("XdrReader", () => {
     });
 
     it("rejects truncated values without consuming them", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0));
 
       expect(() => reader.readFloat()).toThrow("XDR data not readable");
       expect(() => reader.readFloat()).toThrow("XDR data not readable");
@@ -376,7 +423,7 @@ describe("XdrReader", () => {
           0,
           0,
           0,
-        ).buffer,
+        ),
       );
 
       expect(reader.readDouble()).toBe(-2.5);
@@ -384,7 +431,7 @@ describe("XdrReader", () => {
     });
 
     it("rejects truncated values without consuming them", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 0).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 0));
 
       expect(() => reader.readDouble()).toThrow("XDR data not readable");
       expect(() => reader.readDouble()).toThrow("XDR data not readable");
@@ -393,7 +440,7 @@ describe("XdrReader", () => {
 
   describe("readVoid", () => {
     it("does not consume bytes", () => {
-      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 1).buffer);
+      const reader = new XdrReader(Uint8Array.of(0, 0, 0, 1));
 
       reader.readVoid();
 

@@ -1,12 +1,12 @@
 import { paddingSize } from "./utils";
 
-export class XdrWriter {
+export default class XdrWriter {
   private readonly buffer: ArrayBuffer;
   private readonly view: DataView;
   private offset = 0;
 
-  constructor() {
-    this.buffer = new ArrayBuffer(1024);
+  constructor(capacity: number) {
+    this.buffer = new ArrayBuffer(capacity);
     this.view = new DataView(this.buffer);
   }
 
