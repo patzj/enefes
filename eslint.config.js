@@ -10,6 +10,7 @@ export default [
   {
     files: ["**/*.{js,ts}"],
     rules: {
+      "eol-last": ["error", "always"],
       semi: ["error", "always"],
     },
   },
