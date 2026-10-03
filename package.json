@@ -29,9 +29,6 @@
   },
   "homepage": "https://github.com/patzj/enefes#readme",
   "devDependencies": {
-    "@babel/core": "^7.29.7",
-    "@babel/eslint-parser": "^7.29.9",
-    "@babel/plugin-syntax-typescript": "^7.29.7",
     "@eslint/js": "^9.39.5",
     "@typescript-eslint/eslint-plugin": "^8.71.0",
     "@typescript-eslint/parser": "^8.71.0",
