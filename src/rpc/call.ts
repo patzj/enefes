@@ -1,21 +1,37 @@
 import XdrWriter from "../xdr/writer";
+import { type RpcOpaqueAuth, writeRpcOpaqueAuth } from "./auth";
 import { RPC_VERSION, RpcMessageType } from "./common";
 
-export type RpcCallHeader = {
-  xid: number;
+export type RpcCallBody = {
   program: number;
   version: number;
   procedure: number;
+  credential: RpcOpaqueAuth;
+  verifier: RpcOpaqueAuth;
 };
 
-export function writeRpcCallHeader(
+export type RpcCallMessage = {
+  xid: number;
+  body: RpcCallBody;
+};
+
+export function writeRpcCallBody(
   writer: XdrWriter,
-  header: RpcCallHeader,
+  body: RpcCallBody,
 ): void {
-  writer.writeUint32(header.xid);
-  writer.writeEnum(RpcMessageType.Call);
   writer.writeUint32(RPC_VERSION);
-  writer.writeUint32(header.program);
-  writer.writeUint32(header.version);
-  writer.writeUint32(header.procedure);
+  writer.writeUint32(body.program);
+  writer.writeUint32(body.version);
+  writer.writeUint32(body.procedure);
+  writeRpcOpaqueAuth(writer, body.credential);
+  writeRpcOpaqueAuth(writer, body.verifier);
+}
+
+export function writeRpcCallMessage(
+  writer: XdrWriter,
+  message: RpcCallMessage,
+): void {
+  writer.writeUint32(message.xid);
+  writer.writeEnum(RpcMessageType.Call);
+  writeRpcCallBody(writer, message.body);
 }
