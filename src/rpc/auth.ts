@@ -23,6 +23,14 @@ export type RpcOpaqueAuth = {
   body: Uint8Array;
 };
 
+/**
+ * Reads an RPC authentication flavor and opaque body.
+ *
+ * @param reader - Reader positioned at the authentication fields.
+ * @returns The authentication flavor and a copy of its body.
+ * @throws RangeError if the flavor is unsupported, the body exceeds 400 bytes,
+ * padding is nonzero, or data is incomplete.
+ */
 export function readRpcOpaqueAuth(reader: XdrReader): RpcOpaqueAuth {
   const flavor = reader.readEnum();
 
@@ -39,6 +47,15 @@ export function readRpcOpaqueAuth(reader: XdrReader): RpcOpaqueAuth {
   return { flavor, body: reader.readFixedOpaque(length) };
 }
 
+/**
+ * Writes an RPC authentication flavor and opaque body.
+ *
+ * @param writer - Writer receiving the authentication fields.
+ * @param auth - Authentication flavor and body to encode.
+ * @throws RangeError if the flavor is unsupported, the body exceeds 400 bytes,
+ * or the buffer lacks space.
+ * @throws TypeError if the body is not a Uint8Array.
+ */
 export function writeRpcOpaqueAuth(
   writer: XdrWriter,
   auth: RpcOpaqueAuth,

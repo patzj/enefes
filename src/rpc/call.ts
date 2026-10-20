@@ -15,6 +15,15 @@ export type RpcCallMessage = {
   body: RpcCallBody;
 };
 
+/**
+ * Writes RPC call fields, leaving procedure arguments for the caller to append.
+ *
+ * @param writer - Writer receiving the call fields.
+ * @param body - Program, procedure, and authentication fields to encode.
+ * @throws RangeError if a numeric field is out of range, authentication is
+ * unsupported or oversized, or the buffer lacks space.
+ * @throws TypeError if an authentication body is not a Uint8Array.
+ */
 export function writeRpcCallBody(
   writer: XdrWriter,
   body: RpcCallBody,
@@ -27,6 +36,15 @@ export function writeRpcCallBody(
   writeRpcOpaqueAuth(writer, body.verifier);
 }
 
+/**
+ * Writes an RPC call header and body, leaving procedure arguments for the caller to append.
+ *
+ * @param writer - Writer receiving the call message.
+ * @param message - Transaction ID and call body to encode.
+ * @throws RangeError if a numeric field is out of range, authentication is
+ * unsupported or oversized, or the buffer lacks space.
+ * @throws TypeError if an authentication body is not a Uint8Array.
+ */
 export function writeRpcCallMessage(
   writer: XdrWriter,
   message: RpcCallMessage,

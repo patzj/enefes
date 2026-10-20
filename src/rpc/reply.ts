@@ -62,8 +62,12 @@ export type RpcReplyMessage = {
 };
 
 /**
- * Reads RPC reply fields only. On SUCCESS, the reader remains at the
- * procedure results, whose status and data belong to the RPC program.
+ * Reads RPC reply fields, leaving procedure results for the caller on success.
+ *
+ * @param reader - Reader positioned at the reply body.
+ * @returns The reply status and its associated fields.
+ * @throws RangeError if a status or authentication flavor is unsupported,
+ * the verifier exceeds 400 bytes, padding is nonzero, or data is incomplete.
  */
 export function readRpcReplyBody(reader: XdrReader): RpcReplyBody {
   const status = reader.readEnum();
@@ -112,7 +116,15 @@ export function readRpcReplyBody(reader: XdrReader): RpcReplyBody {
   }
 }
 
-/** Reads a REPLY message header, leaving procedure results for the caller. */
+/**
+ * Reads an RPC reply header and body, leaving procedure results for the caller on success.
+ *
+ * @param reader - Reader positioned at the reply message.
+ * @returns The transaction ID and reply body.
+ * @throws RangeError if the message is not a reply, a status or authentication
+ * flavor is unsupported, the verifier exceeds 400 bytes, padding is nonzero,
+ * or data is incomplete.
+ */
 export function readRpcReplyMessage(reader: XdrReader): RpcReplyMessage {
   const xid = reader.readUint32();
 
