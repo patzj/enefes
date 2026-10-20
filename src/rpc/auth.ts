@@ -3,6 +3,8 @@ import XdrWriter from "../xdr/writer";
 
 export const MAX_AUTH_BODY_LENGTH = 400;
 
+// Authentication is intentionally limited to AUTH_NONE for now.
+// TODO: Add support for other RPC authentication flavors.
 export enum RpcAuthFlavor {
   None = 0,
 }
