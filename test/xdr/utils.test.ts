@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paddingSize } from "../../src/xdr/utils";
+import { paddingSize } from "../../src/xdr/utils.js";
 
 describe("paddingSize", () => {
   it.each([

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameRecord, RecordReader } from "../../src/rpc/record";
+import { frameRecord, RecordReader } from "../../src/rpc/record.js";
 
 function streamOf(...chunks: number[][]): ReadableStreamDefaultReader<Uint8Array> {
   return new ReadableStream<Uint8Array>({

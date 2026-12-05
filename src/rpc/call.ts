@@ -1,6 +1,6 @@
-import XdrWriter from "../xdr/writer";
-import { type RpcOpaqueAuth, writeRpcOpaqueAuth } from "./auth";
-import { RPC_VERSION, RpcMessageType } from "./common";
+import XdrWriter from "../xdr/writer.js";
+import { type RpcOpaqueAuth, writeRpcOpaqueAuth } from "./auth.js";
+import { RPC_VERSION, RpcMessageType } from "./common.js";
 
 export type RpcCallBody = {
   program: number;

@@ -1,4 +1,4 @@
-import type { RpcClient } from "../../rpc/client";
+import type { RpcClient } from "../../rpc/client.js";
 import {
   type Fattr3,
   NFS3_COOKIEVERFSIZE,
@@ -10,7 +10,7 @@ import {
   readPostOpAttr,
   readStatus,
   writeHandle,
-} from "./types";
+} from "./types.js";
 
 // Fewer round trips than small reads while staying well under the default
 // maximum record size. Servers may still return less than requested.

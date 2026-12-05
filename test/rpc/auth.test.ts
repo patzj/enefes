@@ -4,9 +4,9 @@ import {
   RpcAuthFlavor,
   readRpcOpaqueAuth,
   writeRpcOpaqueAuth,
-} from "../../src/rpc/auth";
-import { XdrReader } from "../../src/xdr/reader";
-import XdrWriter from "../../src/xdr/writer";
+} from "../../src/rpc/auth.js";
+import { XdrReader } from "../../src/xdr/reader.js";
+import XdrWriter from "../../src/xdr/writer.js";
 
 describe("readRpcOpaqueAuth", () => {
   it("reads an empty body", () => {

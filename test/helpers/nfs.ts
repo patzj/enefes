@@ -1,5 +1,5 @@
-import { type Fattr3, FileType } from "../../src/nfs/v3/types";
-import type XdrWriter from "../../src/xdr/writer";
+import { type Fattr3, FileType } from "../../src/nfs/v3/types.js";
+import type XdrWriter from "../../src/xdr/writer.js";
 
 export function fattr(overrides: Partial<Fattr3> = {}): Fattr3 {
   return {

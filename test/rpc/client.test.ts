@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { authSys, RpcAuthFlavor } from "../../src/rpc/auth";
-import { RpcClient, RpcError } from "../../src/rpc/client";
-import { RpcAcceptStatus, RpcReplyStatus } from "../../src/rpc/reply";
-import { fakeServer } from "../helpers/server";
+import { authSys, RpcAuthFlavor } from "../../src/rpc/auth.js";
+import { RpcClient, RpcError } from "../../src/rpc/client.js";
+import { RpcAcceptStatus, RpcReplyStatus } from "../../src/rpc/reply.js";
+import { fakeServer } from "../helpers/server.js";
 
 describe("RpcClient", () => {
   it("sends the call and returns a reader positioned at the results", async () => {

@@ -1,4 +1,4 @@
-import type { RpcClient } from "./rpc/client";
+import type { RpcClient } from "./rpc/client.js";
 
 // Portmapper version 2 (RFC 1833), the lookup service on port 111.
 export const PORTMAP_PORT = 111;

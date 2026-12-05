@@ -1,9 +1,9 @@
-import { MOUNT_PROGRAM, MOUNT_V3, mount } from "../../mount/v3";
-import { getPort, PORTMAP_PORT } from "../../portmap";
-import type { RpcOpaqueAuth } from "../../rpc/auth";
-import { RpcClient, type RpcClientOptions, type RpcSocket } from "../../rpc/client";
-import { Nfs3Client } from "./client";
-import { NFS_PORT } from "./types";
+import { MOUNT_PROGRAM, MOUNT_V3, mount } from "../../mount/v3.js";
+import { getPort, PORTMAP_PORT } from "../../portmap.js";
+import type { RpcOpaqueAuth } from "../../rpc/auth.js";
+import { RpcClient, type RpcClientOptions, type RpcSocket } from "../../rpc/client.js";
+import { Nfs3Client } from "./client.js";
+import { NFS_PORT } from "./types.js";
 
 export type ConnectNfs3Options = {
   /** Server IP or hostname. */

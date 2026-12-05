@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { XdrReader } from "../../src/xdr/reader";
+import { XdrReader } from "../../src/xdr/reader.js";
 
 describe("XdrReader", () => {
   describe("readUint32", () => {

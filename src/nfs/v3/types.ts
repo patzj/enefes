@@ -1,5 +1,5 @@
-import type { XdrReader } from "../../xdr/reader";
-import type XdrWriter from "../../xdr/writer";
+import type { XdrReader } from "../../xdr/reader.js";
+import type XdrWriter from "../../xdr/writer.js";
 
 // Types from NFS version 3 (RFC 1813, section 2).
 export const NFS_PROGRAM = 100003;

@@ -11,7 +11,7 @@ The project currently targets NFSv3, with NFSv2 and NFSv4 support planned.
 
 ## Status
 
-Early development. The package is not published yet.
+Early development. The API may change before 1.0.
 
 Supported today:
 
@@ -19,6 +19,12 @@ Supported today:
 - Portmapper `GETPORT` and MOUNT v3 `MNT` / `UMNT`
 - NFSv3 `GETATTR`, `LOOKUP`, `READ`, and `READDIR`
 - Path lookup and byte-range streaming via `ReadableStream`
+
+## Installation
+
+```sh
+npm install enefes
+```
 
 ## Usage
 

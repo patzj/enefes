@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { RpcAuthFlavor } from "../../src/rpc/auth";
+import { RpcAuthFlavor } from "../../src/rpc/auth.js";
 import {
   type RpcCallBody,
   type RpcCallMessage,
   writeRpcCallBody,
   writeRpcCallMessage,
-} from "../../src/rpc/call";
-import XdrWriter from "../../src/xdr/writer";
+} from "../../src/rpc/call.js";
+import XdrWriter from "../../src/xdr/writer.js";
 
 const body: RpcCallBody = {
   program: 0x90abcdef,

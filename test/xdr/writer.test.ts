@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import XdrWriter from "../../src/xdr/writer";
+import XdrWriter from "../../src/xdr/writer.js";
 
 describe("XdrWriter", () => {
   describe("writeUint32", () => {

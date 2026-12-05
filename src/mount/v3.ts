@@ -1,5 +1,5 @@
-import type { RpcClient } from "../rpc/client";
-import type XdrWriter from "../xdr/writer";
+import type { RpcClient } from "../rpc/client.js";
+import type XdrWriter from "../xdr/writer.js";
 
 // MOUNT version 3 (RFC 1813, appendix I) hands out the root file handle
 // of an exported directory for use with NFSv3.

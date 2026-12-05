@@ -1,14 +1,14 @@
-import { XdrReader } from "../xdr/reader";
-import XdrWriter from "../xdr/writer";
-import { RpcAuthFlavor, type RpcOpaqueAuth } from "./auth";
-import { writeRpcCallMessage } from "./call";
-import { frameRecord, RecordReader } from "./record";
+import { XdrReader } from "../xdr/reader.js";
+import XdrWriter from "../xdr/writer.js";
+import { RpcAuthFlavor, type RpcOpaqueAuth } from "./auth.js";
+import { writeRpcCallMessage } from "./call.js";
+import { frameRecord, RecordReader } from "./record.js";
 import {
   RpcAcceptStatus,
   type RpcReplyBody,
   RpcReplyStatus,
   readRpcReplyMessage,
-} from "./reply";
+} from "./reply.js";
 
 /**
  * A connected byte stream, such as the socket returned by `connect()` on a

@@ -7,10 +7,10 @@ import {
   readPostOpAttr,
   readStatus,
   writeHandle,
-} from "../../../src/nfs/v3/types";
-import { XdrReader } from "../../../src/xdr/reader";
-import XdrWriter from "../../../src/xdr/writer";
-import { fattr, writeFattr3 } from "../../helpers/nfs";
+} from "../../../src/nfs/v3/types.js";
+import { XdrReader } from "../../../src/xdr/reader.js";
+import XdrWriter from "../../../src/xdr/writer.js";
+import { fattr, writeFattr3 } from "../../helpers/nfs.js";
 
 describe("readStatus", () => {
   it("accepts NFS3_OK", () => {

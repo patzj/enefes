@@ -1,4 +1,4 @@
-import { paddingSize } from "./utils";
+import { paddingSize } from "./utils.js";
 
 export default class XdrWriter {
   private readonly buffer: ArrayBuffer;

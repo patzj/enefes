@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { MountStatus } from "../../../src/mount/v3";
-import { connectNfs3 } from "../../../src/nfs/v3/connect";
-import { Nfs3Status } from "../../../src/nfs/v3/types";
-import { authSys } from "../../../src/rpc/auth";
-import type { RpcSocket } from "../../../src/rpc/client";
-import { writeFattr3, fattr } from "../../helpers/nfs";
-import { fakeServer } from "../../helpers/server";
+import { MountStatus } from "../../../src/mount/v3.js";
+import { connectNfs3 } from "../../../src/nfs/v3/connect.js";
+import { Nfs3Status } from "../../../src/nfs/v3/types.js";
+import { authSys } from "../../../src/rpc/auth.js";
+import type { RpcSocket } from "../../../src/rpc/client.js";
+import { writeFattr3, fattr } from "../../helpers/nfs.js";
+import { fakeServer } from "../../helpers/server.js";
 
 function servers() {
   const portmap = fakeServer((call, results) => results.writeUint32(20048));

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { Nfs3Client } from "../../../src/nfs/v3/client";
-import { FileType, Nfs3Procedure, Nfs3Status, NfsError, readHandle } from "../../../src/nfs/v3/types";
-import { RpcClient } from "../../../src/rpc/client";
-import { fattr, writeFattr3, writePostOpAttr } from "../../helpers/nfs";
-import { type FakeCall, fakeServer } from "../../helpers/server";
+import { Nfs3Client } from "../../../src/nfs/v3/client.js";
+import { FileType, Nfs3Procedure, Nfs3Status, NfsError, readHandle } from "../../../src/nfs/v3/types.js";
+import { RpcClient } from "../../../src/rpc/client.js";
+import { fattr, writeFattr3, writePostOpAttr } from "../../helpers/nfs.js";
+import { type FakeCall, fakeServer } from "../../helpers/server.js";
 
 // A tiny tree: root (0) contains "movies" (1), which contains "a.mp4" (2).
 const content = Uint8Array.from({ length: 1000 }, (_, index) => index & 0xff);

@@ -1,4 +1,4 @@
-import { paddingSize } from "./utils";
+import { paddingSize } from "./utils.js";
 
 export class XdrReader {
   private readonly view: DataView;

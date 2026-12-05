@@ -1,5 +1,5 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { RpcAuthFlavor, RpcAuthStatus, type RpcOpaqueAuth } from "../../src/rpc/auth";
+import { RpcAuthFlavor, RpcAuthStatus, type RpcOpaqueAuth } from "../../src/rpc/auth.js";
 import {
   type RpcAcceptedReply,
   RpcAcceptStatus,
@@ -9,8 +9,8 @@ import {
   type RpcVersionRange,
   readRpcReplyBody,
   readRpcReplyMessage,
-} from "../../src/rpc/reply";
-import { XdrReader } from "../../src/xdr/reader";
+} from "../../src/rpc/reply.js";
+import { XdrReader } from "../../src/xdr/reader.js";
 
 const emptyVerifier = { flavor: RpcAuthFlavor.None, body: new Uint8Array() };
 

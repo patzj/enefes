@@ -1,5 +1,5 @@
-import { XdrReader } from "../xdr/reader";
-import XdrWriter from "../xdr/writer";
+import { XdrReader } from "../xdr/reader.js";
+import XdrWriter from "../xdr/writer.js";
 
 export const MAX_AUTH_BODY_LENGTH = 400;
 

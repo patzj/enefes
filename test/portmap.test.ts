@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { getPort, PORTMAP_PROGRAM, PORTMAP_VERSION } from "../src/portmap";
-import { RpcClient } from "../src/rpc/client";
-import { fakeServer } from "./helpers/server";
+import { getPort, PORTMAP_PROGRAM, PORTMAP_VERSION } from "../src/portmap.js";
+import { RpcClient } from "../src/rpc/client.js";
+import { fakeServer } from "./helpers/server.js";
 
 describe("getPort", () => {
   it("asks for the TCP port of a program version", async () => {

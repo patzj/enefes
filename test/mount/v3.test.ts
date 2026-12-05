@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MOUNT_PROGRAM, MOUNT_V3, MountError, MountStatus, mount, unmount } from "../../src/mount/v3";
-import { RpcClient } from "../../src/rpc/client";
-import { fakeServer } from "../helpers/server";
+import { MOUNT_PROGRAM, MOUNT_V3, MountError, MountStatus, mount, unmount } from "../../src/mount/v3.js";
+import { RpcClient } from "../../src/rpc/client.js";
+import { fakeServer } from "../helpers/server.js";
 
 describe("mount", () => {
   it("sends the export path and returns the root handle and auth flavors", async () => {

@@ -1,7 +1,7 @@
-import { RpcAuthFlavor, readRpcOpaqueAuth, type RpcOpaqueAuth } from "../../src/rpc/auth";
-import type { RpcSocket } from "../../src/rpc/client";
-import { XdrReader } from "../../src/xdr/reader";
-import XdrWriter from "../../src/xdr/writer";
+import { RpcAuthFlavor, readRpcOpaqueAuth, type RpcOpaqueAuth } from "../../src/rpc/auth.js";
+import type { RpcSocket } from "../../src/rpc/client.js";
+import { XdrReader } from "../../src/xdr/reader.js";
+import XdrWriter from "../../src/xdr/writer.js";
 
 export type FakeCall = {
   program: number;

@@ -1,6 +1,6 @@
-import { XdrReader } from "../xdr/reader";
-import { type RpcOpaqueAuth, readRpcOpaqueAuth } from "./auth";
-import { RpcMessageType } from "./common";
+import { XdrReader } from "../xdr/reader.js";
+import { type RpcOpaqueAuth, readRpcOpaqueAuth } from "./auth.js";
+import { RpcMessageType } from "./common.js";
 
 export enum RpcReplyStatus {
   Accepted = 0,
