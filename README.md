@@ -2,19 +2,66 @@
 
 `enefes` is a TypeScript NFS client for modern JavaScript runtimes.
 
-The project currently targets NFSv3, with possible NFSv4 support later.
+It is built for reading files, such as serving media, from runtimes like Cloudflare Workers.
+The project currently targets NFSv3, with NFSv2 and NFSv4 support planned.
 
 ## Status
 
-Early development.
+Early development. The package is not published yet.
 
-The NFS client API is not available yet, and the package is not ready for installation or general use.
+Supported today:
+
+- ONC RPC over TCP with `AUTH_NONE` and `AUTH_SYS`
+- Portmapper `GETPORT` and MOUNT v3 `MNT` / `UMNT`
+- NFSv3 `GETATTR`, `LOOKUP`, `READ`, and `READDIR`
+- Path lookup and byte-range streaming via `ReadableStream`
+
+## Usage
+
+The client only needs a connected socket with `readable` and `writable` Web streams,
+which is what `connect()` from `cloudflare:sockets` returns.
+
+```ts
+import { connect } from "cloudflare:sockets";
+import { authSys, connectNfs3 } from "enefes";
+
+export default {
+  async fetch(request: Request): Promise<Response> {
+    const nfs = await connectNfs3({
+      connect: (port) => connect({ hostname: "nas.example.com", port }),
+      path: "/srv/media",
+      credential: authSys({ uid: 1000, gid: 1000 }),
+      mountPort: 20048, // omit to look it up through the portmapper on port 111
+    });
+
+    const { handle, attributes } = await nfs.lookupPath(new URL(request.url).pathname);
+
+    return new Response(nfs.readStream(handle), {
+      headers: { "content-length": String(attributes.size) },
+    });
+  },
+};
+```
+
+To serve an HTTP range, pass `start` and an exclusive `end` in bytes:
+
+```ts
+nfs.readStream(handle, { start: 1000n, end: 2000n });
+```
+
+Sizes and offsets are `bigint`, as NFSv3 uses 64-bit values.
+
+## Server requirements
+
+- **TCP only.** Workers cannot use UDP.
+- **Unprivileged source ports.** Workers cannot bind ports below 1024, so Linux exports need the `insecure` option.
+- **Reachable ports.** The NFS port (2049) and the mount daemon must be reachable. Pin the mount daemon to a fixed port, or expose the portmapper on port 111.
+- **Credentials.** Most servers reject `AUTH_NONE`; use `authSys()` with a uid and gid that can read the export.
 
 ## Runtime support
 
-`enefes` aims to keep its core portable across modern JavaScript runtimes by preferring standard JavaScript and Web APIs where practical.
-
-Runtime support will be documented as the implementation matures.
+`enefes` keeps its core portable across modern JavaScript runtimes by using only standard JavaScript and Web APIs:
+Web streams, `TextEncoder`/`TextDecoder`, and `crypto.getRandomValues`.
 
 ## Development
 

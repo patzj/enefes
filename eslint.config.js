@@ -20,15 +20,13 @@ export default [
       "@typescript-eslint": tsPlugin,
     },
     rules: {
+      // TypeScript already reports undefined names, including Web API types.
+      "no-undef": "off",
       "no-unused-vars": "off",
       "@typescript-eslint/no-unused-vars": "error",
     },
     languageOptions: {
       parser: tsParser,
-      globals: {
-        TextDecoder: "readonly",
-        TextEncoder: "readonly",
-      },
     },
   },
 ];

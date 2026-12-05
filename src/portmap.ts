@@ -1,0 +1,43 @@
+import type { RpcClient } from "./rpc/client";
+
+// Portmapper version 2 (RFC 1833), the lookup service on port 111.
+export const PORTMAP_PORT = 111;
+export const PORTMAP_PROGRAM = 100000;
+export const PORTMAP_VERSION = 2;
+
+const PMAPPROC_GETPORT = 3;
+const IPPROTO_TCP = 6;
+
+/**
+ * Looks up the TCP port of a registered RPC program.
+ *
+ * @param rpc - Client connected to the portmapper.
+ * @param program - RPC program number.
+ * @param version - Program version.
+ * @returns The port number.
+ * @throws Error if the program is not registered.
+ */
+export async function getPort(
+  rpc: RpcClient,
+  program: number,
+  version: number,
+): Promise<number> {
+  const reader = await rpc.call(
+    PORTMAP_PROGRAM,
+    PORTMAP_VERSION,
+    PMAPPROC_GETPORT,
+    (writer) => {
+      writer.writeUint32(program);
+      writer.writeUint32(version);
+      writer.writeUint32(IPPROTO_TCP);
+      writer.writeUint32(0);
+    },
+  );
+  const port = reader.readUint32();
+
+  if (port === 0) {
+    throw new Error("RPC program not registered");
+  }
+
+  return port;
+}

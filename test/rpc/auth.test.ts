@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  authSys,
   RpcAuthFlavor,
   readRpcOpaqueAuth,
   writeRpcOpaqueAuth,
@@ -41,7 +42,7 @@ describe("readRpcOpaqueAuth", () => {
   });
 
   it.each([
-    { bytes: [0, 0, 0, 1], flavor: 1 },
+    { bytes: [0, 0, 0, 3], flavor: 3 },
     { bytes: [0, 0, 0, 6], flavor: 6 },
     { bytes: [0, 0, 0x12, 0x34], flavor: 0x1234 },
     { bytes: [0xff, 0xff, 0xff, 0xff], flavor: -1 },
@@ -109,8 +110,19 @@ describe("readRpcOpaqueAuth", () => {
   });
 });
 
+describe("readRpcOpaqueAuth flavors", () => {
+  it.each([RpcAuthFlavor.Sys, RpcAuthFlavor.Short])("reads flavor %i", (flavor) => {
+    const reader = new XdrReader(Uint8Array.of(
+      0, 0, 0, flavor,
+      0, 0, 0, 0,
+    ));
+
+    expect(readRpcOpaqueAuth(reader)).toEqual({ flavor, body: new Uint8Array() });
+  });
+});
+
 describe("writeRpcOpaqueAuth", () => {
-  it.each([1, 6, 0x1234, -1])("rejects unsupported flavor %i before writing any auth bytes", (flavor) => {
+  it.each([3, 6, 0x1234, -1])("rejects unsupported flavor %i before writing any auth bytes", (flavor) => {
     const writer = new XdrWriter(12);
     writer.writeUint32(0x12345678);
 
@@ -156,5 +168,43 @@ describe("writeRpcOpaqueAuth", () => {
       }),
     ).toThrow(RangeError);
     expect(Array.from(writer.bytes())).toEqual([0x12, 0x34, 0x56, 0x78]);
+  });
+});
+
+describe("authSys", () => {
+  it("encodes stamp, machine name, uid, gid, and gids", () => {
+    const auth = authSys({
+      uid: 1000,
+      gid: 100,
+      gids: [4, 27],
+      machineName: "edge",
+      stamp: 0x12345678,
+    });
+
+    expect(auth.flavor).toBe(RpcAuthFlavor.Sys);
+    expect(Array.from(auth.body)).toEqual([
+      0x12, 0x34, 0x56, 0x78,
+      0, 0, 0, 4,
+      0x65, 0x64, 0x67, 0x65,
+      0, 0, 0x03, 0xe8,
+      0, 0, 0, 100,
+      0, 0, 0, 2,
+      0, 0, 0, 4,
+      0, 0, 0, 27,
+    ]);
+  });
+
+  it("defaults to an empty machine name, no gids, and a zero stamp", () => {
+    expect(Array.from(authSys({ uid: 0, gid: 0 }).body)).toEqual(new Array(20).fill(0));
+  });
+
+  it("rejects more than 16 gids", () => {
+    expect(() => authSys({ uid: 0, gid: 0, gids: new Array(17).fill(0) }))
+      .toThrow("AUTH_SYS gids too many");
+  });
+
+  it("rejects a machine name over 255 bytes", () => {
+    expect(() => authSys({ uid: 0, gid: 0, machineName: "a".repeat(256) }))
+      .toThrow("AUTH_SYS machine name too long");
   });
 });

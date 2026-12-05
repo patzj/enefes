@@ -3,11 +3,24 @@ import XdrWriter from "../xdr/writer";
 
 export const MAX_AUTH_BODY_LENGTH = 400;
 
-// Authentication is intentionally limited to AUTH_NONE for now.
-// TODO: Add support for other RPC authentication flavors.
+// Only flavors that NFS servers commonly use without extra key exchange.
+// AUTH_SHORT is accepted because servers may return it as an AUTH_SYS verifier.
 export enum RpcAuthFlavor {
   None = 0,
+  Sys = 1,
+  Short = 2,
 }
+
+const MAX_MACHINE_NAME_LENGTH = 255;
+const MAX_AUTH_SYS_GIDS = 16;
+
+export type AuthSysOptions = {
+  uid: number;
+  gid: number;
+  gids?: readonly number[];
+  machineName?: string;
+  stamp?: number;
+};
 
 export enum RpcAuthStatus {
   Ok = 0,
@@ -36,7 +49,7 @@ export type RpcOpaqueAuth = {
 export function readRpcOpaqueAuth(reader: XdrReader): RpcOpaqueAuth {
   const flavor = reader.readEnum();
 
-  if (flavor !== RpcAuthFlavor.None) {
+  if (!isSupportedFlavor(flavor)) {
     throw new RangeError("RPC auth flavor unsupported");
   }
 
@@ -62,7 +75,7 @@ export function writeRpcOpaqueAuth(
   writer: XdrWriter,
   auth: RpcOpaqueAuth,
 ): void {
-  if (auth.flavor !== RpcAuthFlavor.None) {
+  if (!isSupportedFlavor(auth.flavor)) {
     throw new RangeError("RPC auth flavor unsupported");
   }
 
@@ -72,4 +85,42 @@ export function writeRpcOpaqueAuth(
 
   writer.writeEnum(auth.flavor);
   writer.writeOpaque(auth.body);
+}
+
+/**
+ * Creates an AUTH_SYS credential, which most NFS servers require.
+ *
+ * @param options - Caller identity; gids, machine name, and stamp are optional.
+ * @returns The credential with its encoded body.
+ * @throws RangeError if a field is out of range or the body exceeds 400 bytes.
+ * @throws TypeError if the machine name is not a string.
+ */
+export function authSys(options: AuthSysOptions): RpcOpaqueAuth {
+  const gids = options.gids ?? [];
+  const machineName = new TextEncoder().encode(options.machineName ?? "");
+
+  if (machineName.length > MAX_MACHINE_NAME_LENGTH) {
+    throw new RangeError("AUTH_SYS machine name too long");
+  }
+
+  if (gids.length > MAX_AUTH_SYS_GIDS) {
+    throw new RangeError("AUTH_SYS gids too many");
+  }
+
+  const writer = new XdrWriter(MAX_AUTH_BODY_LENGTH);
+  writer.writeUint32(options.stamp ?? 0);
+  writer.writeOpaque(machineName);
+  writer.writeUint32(options.uid);
+  writer.writeUint32(options.gid);
+  writer.writeArray(gids, (gid) => writer.writeUint32(gid));
+
+  return { flavor: RpcAuthFlavor.Sys, body: writer.bytes().slice() };
+}
+
+function isSupportedFlavor(flavor: number): flavor is RpcAuthFlavor {
+  return (
+    flavor === RpcAuthFlavor.None ||
+    flavor === RpcAuthFlavor.Sys ||
+    flavor === RpcAuthFlavor.Short
+  );
 }
