@@ -11,8 +11,9 @@ import {
 } from "./reply";
 
 /**
- * A connected byte stream, such as the socket returned by `connect()` from
- * `cloudflare:sockets`. Runtime-specific sockets can be adapted to this shape.
+ * A connected byte stream, such as the socket returned by `connect()` on a
+ * Workers VPC Network binding or from `cloudflare:sockets`. Runtime-specific
+ * sockets can be adapted to this shape.
  */
 export type RpcSocket = {
   readable: ReadableStream<Uint8Array>;

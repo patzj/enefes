@@ -18,23 +18,23 @@ function servers() {
     results.writeEnum(Nfs3Status.Ok);
     writeFattr3(results, fattr());
   });
-  const ports: number[] = [];
-  const byPort: Record<number, RpcSocket> = { 111: portmap, 20048: mountd, 2049: nfsd, 3049: nfsd };
-  const connect = (port: number) => {
-    ports.push(port);
-    return byPort[port]!;
+  const addresses: string[] = [];
+  const byPort: Record<string, RpcSocket> = { 111: portmap, 20048: mountd, 2049: nfsd, 3049: nfsd };
+  const connect = (address: string) => {
+    addresses.push(address);
+    return byPort[address.slice(address.lastIndexOf(":") + 1)]!;
   };
-  return { portmap, mountd, nfsd, ports, connect };
+  return { portmap, mountd, nfsd, addresses, connect };
 }
 
 describe("connectNfs3", () => {
   it("finds mountd through the portmapper, mounts, and connects to nfsd", async () => {
-    const { portmap, mountd, nfsd, ports, connect } = servers();
+    const { portmap, mountd, nfsd, addresses, connect } = servers();
     const credential = authSys({ uid: 1000, gid: 1000 });
 
-    const nfs = await connectNfs3({ connect, path: "/srv/media", credential });
+    const nfs = await connectNfs3({ host: "10.0.0.2", connect, path: "/srv/media", credential });
 
-    expect(ports).toEqual([111, 20048, 2049]);
+    expect(addresses).toEqual(["10.0.0.2:111", "10.0.0.2:20048", "10.0.0.2:2049"]);
     expect(nfs.root).toEqual(Uint8Array.of(7));
     expect(mountd.calls[0]!.args.readString()).toBe("/srv/media");
     expect(portmap.closed).toBe(true);
@@ -46,17 +46,25 @@ describe("connectNfs3", () => {
   });
 
   it("uses the given ports without asking the portmapper", async () => {
-    const { ports, connect } = servers();
+    const { addresses, connect } = servers();
 
-    await connectNfs3({ connect, path: "/srv", mountPort: 20048, nfsPort: 3049 });
+    await connectNfs3({ host: "10.0.0.2", connect, path: "/srv", mountPort: 20048, nfsPort: 3049 });
 
-    expect(ports).toEqual([20048, 3049]);
+    expect(addresses).toEqual(["10.0.0.2:20048", "10.0.0.2:3049"]);
+  });
+
+  it("brackets IPv6 hosts", async () => {
+    const { addresses, connect } = servers();
+
+    await connectNfs3({ host: "fd00::2", connect, path: "/srv", mountPort: 20048 });
+
+    expect(addresses).toEqual(["[fd00::2]:20048", "[fd00::2]:2049"]);
   });
 
   it("closes the mount connection when mounting fails", async () => {
     const mountd = fakeServer((call, results) => results.writeEnum(MountStatus.Access));
 
-    await expect(connectNfs3({ connect: () => mountd, path: "/srv", mountPort: 1 }))
+    await expect(connectNfs3({ host: "10.0.0.2", connect: () => mountd, path: "/srv", mountPort: 1 }))
       .rejects.toThrow("MOUNT failed: Access");
     expect(mountd.closed).toBe(true);
   });

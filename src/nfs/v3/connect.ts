@@ -6,8 +6,13 @@ import { Nfs3Client } from "./client";
 import { NFS_PORT } from "./types";
 
 export type ConnectNfs3Options = {
-  /** Opens a TCP connection to the server on the given port. */
-  connect: (port: number) => RpcSocket | Promise<RpcSocket>;
+  /** Server IP or hostname. */
+  host: string;
+  /**
+   * Opens a TCP connection to a `host:port` address, such as `connect()` on a
+   * Workers VPC Network binding or from `cloudflare:sockets`.
+   */
+  connect: (address: string) => RpcSocket | Promise<RpcSocket>;
   /** Exported directory path on the server. */
   path: string;
   /** Credential for every call; most servers require AUTH_SYS. */
@@ -23,7 +28,7 @@ export type ConnectNfs3Options = {
  * Mounts an export and connects to its NFSv3 server. The portmapper and mount
  * connections are closed once the root handle is known.
  *
- * @param options - Connection, export path, and credential settings.
+ * @param options - Server address, connection, export path, and credential settings.
  * @returns A client rooted at the exported directory.
  * @throws MountError if the server refuses the mount.
  * @throws RpcError if a server does not accept a call.
@@ -39,8 +44,10 @@ export async function connectNfs3(options: ConnectNfs3Options): Promise<Nfs3Clie
     rpcOptions.maxRecordSize = options.maxRecordSize;
   }
 
+  const open = (port: number) => options.connect(address(options.host, port));
+
   const withClient = async <T>(port: number, use: (rpc: RpcClient) => Promise<T>): Promise<T> => {
-    const rpc = new RpcClient(await options.connect(port), rpcOptions);
+    const rpc = new RpcClient(await open(port), rpcOptions);
 
     try {
       return await use(rpc);
@@ -52,7 +59,12 @@ export async function connectNfs3(options: ConnectNfs3Options): Promise<Nfs3Clie
   const mountPort = options.mountPort ??
     (await withClient(PORTMAP_PORT, (rpc) => getPort(rpc, MOUNT_PROGRAM, MOUNT_V3)));
   const { handle } = await withClient(mountPort, (rpc) => mount(rpc, options.path));
-  const socket = await options.connect(options.nfsPort ?? NFS_PORT);
+  const socket = await open(options.nfsPort ?? NFS_PORT);
 
   return new Nfs3Client(new RpcClient(socket, rpcOptions), handle);
+}
+
+// IPv6 literals need brackets so the port separator is unambiguous.
+function address(host: string, port: number): string {
+  return host.includes(":") ? `[${host}]:${port}` : `${host}:${port}`;
 }
