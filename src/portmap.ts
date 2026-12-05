@@ -7,6 +7,7 @@ export const PORTMAP_VERSION = 2;
 
 const PMAPPROC_GETPORT = 3;
 const IPPROTO_TCP = 6;
+const MAX_PORT = 0xffff;
 
 /**
  * Looks up the TCP port of a registered RPC program.
@@ -16,6 +17,7 @@ const IPPROTO_TCP = 6;
  * @param version - Program version.
  * @returns The port number.
  * @throws Error if the program is not registered.
+ * @throws RangeError if the port is not a valid TCP port.
  */
 export async function getPort(
   rpc: RpcClient,
@@ -37,6 +39,10 @@ export async function getPort(
 
   if (port === 0) {
     throw new Error("RPC program not registered");
+  }
+
+  if (port > MAX_PORT) {
+    throw new RangeError("RPC port out of range");
   }
 
   return port;

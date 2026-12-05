@@ -29,4 +29,12 @@ describe("getPort", () => {
 
     await expect(getPort(new RpcClient(server), 100005, 3)).rejects.toThrow("RPC program not registered");
   });
+
+  it("rejects a port outside the TCP range", async () => {
+    const server = fakeServer((call, results) => {
+      results.writeUint32(0x10000);
+    });
+
+    await expect(getPort(new RpcClient(server), 100005, 3)).rejects.toThrow("RPC port out of range");
+  });
 });

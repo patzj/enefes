@@ -139,6 +139,20 @@ describe("Nfs3Client", () => {
     ]);
   });
 
+  it.each(["", "a/b", "a\0b"])("rejects the invalid name %j", async (name) => {
+    const { server, nfs } = client();
+
+    await expect(nfs.lookup(Uint8Array.of(0), name)).rejects.toThrow("NFS name invalid");
+    expect(server.calls).toHaveLength(0);
+  });
+
+  it("rejects a path that escapes the starting directory", async () => {
+    const { server, nfs } = client();
+
+    await expect(nfs.lookupPath("movies/../../etc", Uint8Array.of(1))).rejects.toThrow("NFS path escapes directory");
+    expect(server.calls).toHaveLength(0);
+  });
+
   it("resolves an empty path to the root", async () => {
     const { nfs } = client();
 
@@ -160,6 +174,33 @@ describe("Nfs3Client", () => {
 
     expect(Array.from(result.data)).toEqual([998 & 0xff, 999 & 0xff]);
     expect(result.eof).toBe(true);
+  });
+
+  it("rejects a read reply with more data than requested", async () => {
+    const server = fakeServer((call, results) => {
+      results.writeEnum(Nfs3Status.Ok);
+      writePostOpAttr(results);
+      results.writeUint32(8);
+      results.writeBool(false);
+      results.writeOpaque(new Uint8Array(8));
+    });
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+
+    await expect(nfs.read(Uint8Array.of(2), 0n, 4)).rejects.toThrow("NFS read returned too much data");
+  });
+
+  it("errors when a directory listing makes no progress", async () => {
+    const server = fakeServer((call, results) => {
+      results.writeEnum(Nfs3Status.Ok);
+      writePostOpAttr(results);
+      results.writeFixedOpaque(verifier);
+      results.writeBool(false);
+      results.writeBool(false);
+    });
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+
+    await expect(nfs.readdir(Uint8Array.of(0))).rejects.toThrow("NFS readdir made no progress");
+    expect(server.calls).toHaveLength(1);
   });
 
   it("lists a directory across multiple calls, resending the cookie verifier", async () => {

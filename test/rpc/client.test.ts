@@ -95,6 +95,18 @@ describe("RpcClient", () => {
     const client = new RpcClient(server);
 
     await expect(client.call(1, 1, 0)).rejects.toThrow("RPC xid mismatch");
+    await expect(client.call(1, 1, 0)).rejects.toThrow("RPC connection unusable");
+  });
+
+  it("refuses further calls after a record it could not read", async () => {
+    const server = fakeServer((call, results) => {
+      results.writeFixedOpaque(new Uint8Array(64));
+    });
+    const client = new RpcClient(server, { maxRecordSize: 32 });
+
+    await expect(client.call(1, 1, 0)).rejects.toThrow("RPC record too large");
+    await expect(client.call(1, 1, 0)).rejects.toThrow("RPC connection unusable");
+    expect(server.calls).toHaveLength(1);
   });
 
   it("closes the socket", async () => {

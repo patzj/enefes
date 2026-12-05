@@ -1,4 +1,5 @@
 export { MountError, MountStatus, mount, unmount } from "./mount/v3";
+export type { MountResult } from "./mount/v3";
 export { Nfs3Client } from "./nfs/v3/client";
 export type { DirEntry, LookupResult, PathResult, ReadResult, ReadStreamOptions } from "./nfs/v3/client";
 export { connectNfs3 } from "./nfs/v3/connect";

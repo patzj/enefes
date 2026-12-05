@@ -81,8 +81,13 @@ export class Nfs3Client {
    * @param name - Entry name, without slashes.
    * @returns The entry's handle and attributes when the server provides them.
    * @throws NfsError if the server reports a failure.
+   * @throws RangeError if the name is empty or contains a slash or NUL.
    */
   async lookup(directory: Uint8Array, name: string): Promise<LookupResult> {
+    if (name === "" || name.includes("/") || name.includes("\0")) {
+      throw new RangeError("NFS name invalid");
+    }
+
     const reader = await this.rpc.call(NFS_PROGRAM, NFS_V3, Nfs3Procedure.Lookup, (writer) => {
       writeHandle(writer, directory);
       writer.writeString(name);
@@ -93,15 +98,21 @@ export class Nfs3Client {
   }
 
   /**
-   * Resolves a slash-separated path one component at a time.
+   * Resolves a slash-separated path one component at a time. Paths often come
+   * from untrusted input, so `..` is rejected to keep lookups within `from`.
    *
    * @param path - Path relative to the starting directory, e.g. `movies/a.mp4`.
    * @param from - Starting directory handle. Defaults to the mount root.
    * @returns The final handle and its attributes.
    * @throws NfsError if a component cannot be found.
+   * @throws RangeError if a component is `..` or contains NUL.
    */
   async lookupPath(path: string, from = this.root): Promise<PathResult> {
     const names = path.split("/").filter((name) => name !== "" && name !== ".");
+
+    if (names.includes("..")) {
+      throw new RangeError("NFS path escapes directory");
+    }
     let result: LookupResult = { handle: from, attributes: undefined };
 
     for (const name of names) {
@@ -122,6 +133,7 @@ export class Nfs3Client {
    * @param count - Maximum bytes to read; servers may return fewer.
    * @returns The bytes read and whether the end of file was reached.
    * @throws NfsError if the server reports a failure.
+   * @throws RangeError if the server returns more bytes than requested.
    */
   async read(handle: Uint8Array, offset: bigint, count: number): Promise<ReadResult> {
     const reader = await this.rpc.call(NFS_PROGRAM, NFS_V3, Nfs3Procedure.Read, (writer) => {
@@ -133,7 +145,14 @@ export class Nfs3Client {
     const attributes = readPostOpAttr(reader);
     reader.readUint32(); // count, which repeats the data length
     const eof = reader.readBool();
-    return { data: reader.readOpaque(), eof, attributes };
+    const data = reader.readOpaque();
+
+    // Callers such as readStream rely on this to stay within a byte range.
+    if (data.length > count) {
+      throw new RangeError("NFS read returned too much data");
+    }
+
+    return { data, eof, attributes };
   }
 
   /**
@@ -142,6 +161,7 @@ export class Nfs3Client {
    * @param directory - Directory file handle.
    * @returns The entries in server order.
    * @throws NfsError if the server reports a failure.
+   * @throws Error if a page neither advances the cookie nor reaches the end.
    */
   async readdir(directory: Uint8Array): Promise<DirEntry[]> {
     const entries: DirEntry[] = [];
@@ -159,6 +179,7 @@ export class Nfs3Client {
       readStatus(reader);
       readPostOpAttr(reader);
       verifier = reader.readFixedOpaque(NFS3_COOKIEVERFSIZE);
+      const previous = cookie;
 
       // entry3 is a linked list encoded as a sequence of optional values.
       while (reader.readBool()) {
@@ -169,6 +190,11 @@ export class Nfs3Client {
       }
 
       eof = reader.readBool();
+
+      // Without progress or EOF the listing would loop forever.
+      if (!eof && cookie === previous) {
+        throw new Error("NFS readdir made no progress");
+      }
     }
 
     return entries;

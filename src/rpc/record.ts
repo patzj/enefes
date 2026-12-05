@@ -63,11 +63,15 @@ export class RecordReader {
         throw new RangeError("RPC record too large");
       }
 
-      fragments.push(await this.readExact(length));
+      // Empty fragments add nothing, and keeping them would let a peer grow
+      // memory without ever reaching the size limit.
+      if (length > 0) {
+        fragments.push(await this.readExact(length));
+      }
     }
 
-    if (fragments.length === 1) {
-      return fragments[0]!;
+    if (fragments.length <= 1) {
+      return fragments[0] ?? new Uint8Array();
     }
 
     const record = new Uint8Array(size);

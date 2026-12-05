@@ -52,6 +52,7 @@ export class RpcClient {
   private readonly credential: RpcOpaqueAuth;
   private xid: number;
   private queue: Promise<unknown> = Promise.resolve();
+  private broken = false;
 
   /**
    * Creates a client that sends calls over a connected socket.
@@ -83,6 +84,7 @@ export class RpcClient {
    * @returns A reader positioned at the procedure results.
    * @throws RpcError if the server does not accept the call.
    * @throws RangeError if the reply is malformed or its XID does not match.
+   * @throws Error if an earlier transport failure left the connection unusable.
    */
   call(
     program: number,
@@ -108,6 +110,10 @@ export class RpcClient {
     procedure: number,
     writeArgs: (writer: XdrWriter) => void,
   ): Promise<XdrReader> {
+    if (this.broken) {
+      throw new Error("RPC connection unusable");
+    }
+
     const xid = this.nextXid();
     const writer = new XdrWriter(CALL_BUFFER_SIZE);
 
@@ -123,12 +129,23 @@ export class RpcClient {
     });
     writeArgs(writer);
 
-    await this.writer.write(frameRecord(writer.bytes()));
+    // A failed write or record read can leave the stream mid-record, and a
+    // mismatched XID means replies are out of step. Later calls would then
+    // parse unrelated bytes, possibly file data, as replies.
+    let record: Uint8Array;
+    try {
+      await this.writer.write(frameRecord(writer.bytes()));
+      record = await this.records.read();
+    } catch (error) {
+      this.broken = true;
+      throw error;
+    }
 
-    const reader = new XdrReader(await this.records.read());
+    const reader = new XdrReader(record);
     const reply = readRpcReplyMessage(reader);
 
     if (reply.xid !== xid) {
+      this.broken = true;
       throw new RangeError("RPC xid mismatch");
     }
 

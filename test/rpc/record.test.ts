@@ -55,6 +55,18 @@ describe("RecordReader", () => {
     expect(await reader.read()).toHaveLength(0);
   });
 
+  it("skips empty fragments", async () => {
+    const reader = new RecordReader(streamOf([0, 0, 0, 0], [0, 0, 0, 2, 1, 2], [0, 0, 0, 0], [0x80, 0, 0, 0]));
+
+    expect(Array.from(await reader.read())).toEqual([1, 2]);
+  });
+
+  it("reads a record made only of empty fragments", async () => {
+    const reader = new RecordReader(streamOf([0, 0, 0, 0], [0x80, 0, 0, 0]));
+
+    expect(await reader.read()).toHaveLength(0);
+  });
+
   it("rejects records larger than the limit before reading them", async () => {
     const reader = new RecordReader(streamOf([0, 0, 0, 3], [1, 2, 3], [0x80, 0, 0, 2]), 4);
 
