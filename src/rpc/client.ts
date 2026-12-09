@@ -23,7 +23,10 @@ export type RpcSocket = {
 
 export type RpcClientOptions = {
   credential?: RpcOpaqueAuth;
+  /** Largest accepted reply in bytes. Defaults to 2 MiB. */
   maxRecordSize?: number;
+  /** Milliseconds to wait for each reply. Waits indefinitely when omitted. */
+  timeout?: number;
 };
 
 // Call arguments are small (file handles, names, paths); bulk data only flows
@@ -51,6 +54,7 @@ export class RpcClient {
   private readonly records: RecordReader;
   private readonly writer: WritableStreamDefaultWriter<Uint8Array>;
   private readonly credential: RpcOpaqueAuth;
+  private readonly timeout: number | undefined;
   private xid: number;
   private queue: Promise<unknown> = Promise.resolve();
   private broken = false;
@@ -59,7 +63,8 @@ export class RpcClient {
    * Creates a client that sends calls over a connected socket.
    *
    * @param socket - Connected stream; the client takes its reader and writer.
-   * @param options - Credential for every call and the maximum reply size.
+   * @param options - Credential for every call, maximum reply size, and timeout.
+   * @throws RangeError if maxRecordSize is not a positive safe integer.
    */
   constructor(
     private readonly socket: RpcSocket,
@@ -71,6 +76,7 @@ export class RpcClient {
     );
     this.writer = socket.writable.getWriter();
     this.credential = options.credential ?? AUTH_NONE;
+    this.timeout = options.timeout;
     // A random start avoids matching stale replies across reconnects.
     this.xid = crypto.getRandomValues(new Uint32Array(1))[0]!;
   }
@@ -85,7 +91,8 @@ export class RpcClient {
    * @returns A reader positioned at the procedure results.
    * @throws RpcError if the server does not accept the call.
    * @throws RangeError if the reply is malformed or its XID does not match.
-   * @throws Error if an earlier transport failure left the connection unusable.
+   * @throws Error if the reply times out, or an earlier failure left the
+   * connection unusable.
    */
   call(
     program: number,
@@ -132,11 +139,14 @@ export class RpcClient {
 
     // A failed write or record read can leave the stream mid-record, and a
     // mismatched XID means replies are out of step. Later calls would then
-    // parse unrelated bytes, possibly file data, as replies.
+    // parse unrelated bytes, possibly file data, as replies. A late reply
+    // after a timeout would do the same.
     let record: Uint8Array;
     try {
-      await this.writer.write(frameRecord(writer.bytes()));
-      record = await this.records.read();
+      const exchange = this.writer
+        .write(frameRecord(writer.bytes()))
+        .then(() => this.records.read());
+      record = await withTimeout(exchange, this.timeout);
     } catch (error) {
       this.broken = true;
       throw error;
@@ -157,6 +167,31 @@ export class RpcClient {
   private nextXid(): number {
     this.xid = (this.xid + 1) >>> 0;
     return this.xid;
+  }
+}
+
+/**
+ * Waits for a promise, failing if it does not settle in time.
+ *
+ * @param promise - Work to wait for.
+ * @param ms - Milliseconds to wait, or undefined to wait indefinitely.
+ * @returns The promise's value.
+ * @throws Error if the time runs out first.
+ */
+async function withTimeout<T>(promise: Promise<T>, ms: number | undefined): Promise<T> {
+  if (ms === undefined) {
+    return promise;
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("RPC call timed out")), ms);
+  });
+
+  try {
+    return await Promise.race([promise, expired]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

@@ -39,6 +39,6 @@ const nfs = await connectNfs3({
 
 - **Export path.** The path is the file share name, such as `/vol1`.
 - **Credentials.** New file shares are owned by root without root squash, so `authSys({ uid: 0, gid: 0 })` works.
-  Otherwise, use a uid and gid that can read the files.
+  Prefer a dedicated uid and gid that can read the files, and read-only access for the VM's IP.
 - **Mount port (optional).** Run `rpcinfo -p <filestore-ip>` on the VM and pass the `mountd` port as `mountPort`
   to skip the portmapper lookup.

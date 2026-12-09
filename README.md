@@ -4,6 +4,13 @@
   <img src="assets/logo.svg" alt="enefes" width="400">
 </p>
 
+<p align="center">
+  <a href="https://github.com/patzj/enefes/actions/workflows/ci.yml"><img src="https://github.com/patzj/enefes/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://github.com/patzj/enefes/actions/workflows/publish.yml"><img src="https://github.com/patzj/enefes/actions/workflows/publish.yml/badge.svg" alt="Publish"></a>
+  <a href="https://www.npmjs.com/package/enefes"><img src="https://img.shields.io/npm/v/enefes" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/enefes"><img src="https://img.shields.io/npm/dm/enefes" alt="npm downloads"></a>
+</p>
+
 `enefes` is a TypeScript NFS client for modern JavaScript runtimes.
 
 It is built for reading files, such as serving media, from runtimes like Cloudflare Workers.
@@ -47,14 +54,23 @@ export default {
       credential: authSys({ uid: 1000, gid: 1000 }),
     });
 
-    const { handle, attributes } = await nfs.lookupPath(new URL(request.url).pathname);
+    try {
+      const path = decodeURIComponent(new URL(request.url).pathname);
+      const { handle, attributes } = await nfs.lookupPath(path);
 
-    return new Response(nfs.readStream(handle), {
-      headers: { "content-length": String(attributes.size) },
-    });
+      return new Response(nfs.readStream(handle, { autoClose: true }), {
+        headers: { "content-length": String(attributes.size) },
+      });
+    } catch (error) {
+      await nfs.close();
+      throw error;
+    }
   },
 };
 ```
+
+Each client holds one TCP connection. `autoClose` closes it when the stream ends, fails, or is cancelled.
+Otherwise, call `close()` when you are done.
 
 To serve an HTTP range, pass `start` and an exclusive `end` in bytes:
 
@@ -73,6 +89,7 @@ connect: (address) => env.NFS.connect(address),
 
 The mount daemon port is looked up through the portmapper on port 111.
 Pass `mountPort` to skip that lookup, and `nfsPort` if NFS is not on 2049.
+Pass `timeout` in milliseconds to fail calls when the server stops replying.
 
 Provider-specific setup guides:
 
@@ -84,6 +101,11 @@ Provider-specific setup guides:
 - **Unprivileged source ports.** Connections come from ports above 1024, so self-managed Linux exports need the `insecure` option.
 - **Reachable ports.** The portmapper (111), the mount daemon, and NFS (2049) must be reachable, or pass `mountPort` to skip the portmapper.
 - **Credentials.** Most servers reject `AUTH_NONE`; use `authSys()` with a uid and gid that can read the export.
+
+## Security
+
+- NFS traffic is unencrypted and unauthenticated. Use a private network or tunnel.
+- Servers trust the uid and gid in `authSys()` as given. Limit access with read-only export rules.
 
 ## Runtime support
 

@@ -67,6 +67,26 @@ describe("RecordReader", () => {
     expect(await reader.read()).toHaveLength(0);
   });
 
+  it("joins many small fragments", async () => {
+    const payload = Array.from({ length: 1000 }, (_, index) => index & 0xff);
+    const fragments = payload.map((byte, index) => [
+      index === payload.length - 1 ? 0x80 : 0, 0, 0, 1, byte,
+    ]);
+    const reader = new RecordReader(streamOf(...fragments));
+
+    expect(Array.from(await reader.read())).toEqual(payload);
+  });
+
+  it("accepts a fragmented record exactly at the limit", async () => {
+    const reader = new RecordReader(streamOf([0, 0, 0, 2, 1, 2], [0x80, 0, 0, 2, 3, 4]), 4);
+
+    expect(Array.from(await reader.read())).toEqual([1, 2, 3, 4]);
+  });
+
+  it.each([0, -1, 1.5, NaN, Infinity])("rejects the maximum record size %s", (max) => {
+    expect(() => new RecordReader(streamOf(), max)).toThrow("RPC max record size invalid");
+  });
+
   it("rejects records larger than the limit before reading them", async () => {
     const reader = new RecordReader(streamOf([0, 0, 0, 3], [1, 2, 3], [0x80, 0, 0, 2]), 4);
 

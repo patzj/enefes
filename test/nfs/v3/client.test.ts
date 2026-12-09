@@ -203,6 +203,27 @@ describe("Nfs3Client", () => {
     expect(server.calls).toHaveLength(1);
   });
 
+  it("errors when a directory listing returns to an earlier cookie", async () => {
+    // Cookies cycle 1, 2, 1, 2, ..., which would loop forever.
+    const server = fakeServer((call, results) => {
+      readHandle(call.args);
+      const cookie = call.args.readUint64();
+      results.writeEnum(Nfs3Status.Ok);
+      writePostOpAttr(results);
+      results.writeFixedOpaque(verifier);
+      results.writeBool(true);
+      results.writeUint64(cookie);
+      results.writeString(`entry${cookie}`);
+      results.writeUint64(cookie === 2n ? 1n : cookie + 1n);
+      results.writeBool(false);
+      results.writeBool(false);
+    });
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+
+    await expect(nfs.readdir(Uint8Array.of(0))).rejects.toThrow("NFS readdir made no progress");
+    expect(server.calls).toHaveLength(3);
+  });
+
   it("lists a directory across multiple calls, resending the cookie verifier", async () => {
     const { server, nfs } = client();
 
@@ -266,5 +287,38 @@ describe("Nfs3Client.readStream", () => {
     const { nfs } = client(0);
 
     await expect(collect(nfs.readStream(Uint8Array.of(2)))).rejects.toThrow("NFS read returned no data");
+  });
+
+  it("leaves the client open by default", async () => {
+    const { server, nfs } = client();
+
+    await collect(nfs.readStream(Uint8Array.of(2)));
+
+    expect(server.closed).toBe(false);
+  });
+
+  it("closes the client at end of file with autoClose", async () => {
+    const { server, nfs } = client();
+
+    expect(await collect(nfs.readStream(Uint8Array.of(2), { autoClose: true }))).toEqual(Array.from(content));
+    expect(server.closed).toBe(true);
+  });
+
+  it("closes the client when a read fails with autoClose", async () => {
+    const { server, nfs } = client(0);
+
+    await expect(collect(nfs.readStream(Uint8Array.of(2), { autoClose: true })))
+      .rejects.toThrow("NFS read returned no data");
+    expect(server.closed).toBe(true);
+  });
+
+  it("closes the client when cancelled with autoClose", async () => {
+    const { server, nfs } = client();
+    const reader = nfs.readStream(Uint8Array.of(2), { autoClose: true, chunkSize: 100 }).getReader();
+
+    await reader.read();
+    await reader.cancel();
+
+    expect(server.closed).toBe(true);
   });
 });

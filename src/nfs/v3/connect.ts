@@ -21,7 +21,10 @@ export type ConnectNfs3Options = {
   nfsPort?: number;
   /** Looked up through the portmapper when omitted. */
   mountPort?: number;
+  /** Largest accepted reply in bytes. Defaults to 2 MiB. */
   maxRecordSize?: number;
+  /** Milliseconds to wait for each reply. Waits indefinitely when omitted. */
+  timeout?: number;
 };
 
 /**
@@ -40,8 +43,13 @@ export async function connectNfs3(options: ConnectNfs3Options): Promise<Nfs3Clie
     rpcOptions.credential = options.credential;
   }
 
-  if (options.maxRecordSize) {
+  // Reject 0 or NaN rather than silently using the default.
+  if (options.maxRecordSize !== undefined) {
     rpcOptions.maxRecordSize = options.maxRecordSize;
+  }
+
+  if (options.timeout !== undefined) {
+    rpcOptions.timeout = options.timeout;
   }
 
   const open = (port: number) => options.connect(address(options.host, port));

@@ -26,19 +26,25 @@ export function frameRecord(message: Uint8Array): Uint8Array {
 }
 
 export class RecordReader {
-  private chunks: Uint8Array[] = [];
-  private available = 0;
+  // Bytes received from the stream but not yet consumed.
+  private pending: Uint8Array = new Uint8Array(0);
 
   /**
    * Creates a reader that reassembles records from a byte stream.
    *
    * @param reader - Stream reader yielding arbitrary chunk boundaries.
    * @param maxRecordSize - Largest accepted record, guarding memory use.
+   * @throws RangeError if maxRecordSize is not a positive safe integer.
    */
   constructor(
     private readonly reader: ReadableStreamDefaultReader<Uint8Array>,
     private readonly maxRecordSize = DEFAULT_MAX_RECORD_SIZE,
-  ) {}
+  ) {
+    // NaN would silently disable the limit.
+    if (!Number.isSafeInteger(maxRecordSize) || maxRecordSize <= 0) {
+      throw new RangeError("RPC max record size invalid");
+    }
+  }
 
   /**
    * Reads the next complete record.
@@ -48,77 +54,64 @@ export class RecordReader {
    * @throws Error if the stream ends before the record is complete.
    */
   async read(): Promise<Uint8Array> {
-    const fragments: Uint8Array[] = [];
+    const header = new Uint8Array(4);
+    const view = new DataView(header.buffer);
+    let record = new Uint8Array(0);
     let size = 0;
     let last = false;
 
     while (!last) {
-      const header = await this.readExact(4);
-      const value = new DataView(header.buffer, header.byteOffset).getUint32(0);
+      await this.readInto(header);
+      const value = view.getUint32(0);
       const length = value & MAX_FRAGMENT_LENGTH;
       last = value >= LAST_FRAGMENT;
-      size += length;
 
-      if (size > this.maxRecordSize) {
+      if (size + length > this.maxRecordSize) {
         throw new RangeError("RPC record too large");
       }
 
-      // Empty fragments add nothing, and keeping them would let a peer grow
-      // memory without ever reaching the size limit.
-      if (length > 0) {
-        fragments.push(await this.readExact(length));
+      // Copy into one growing buffer, since an array per tiny fragment would
+      // use far more memory than the limit allows.
+      if (size + length > record.length) {
+        const grown = new Uint8Array(
+          Math.min(Math.max(size + length, record.length * 2), this.maxRecordSize),
+        );
+        grown.set(record.subarray(0, size));
+        record = grown;
       }
+
+      await this.readInto(record.subarray(size, size + length));
+      size += length;
     }
 
-    if (fragments.length <= 1) {
-      return fragments[0] ?? new Uint8Array();
-    }
-
-    const record = new Uint8Array(size);
-    let offset = 0;
-    for (const fragment of fragments) {
-      record.set(fragment, offset);
-      offset += fragment.length;
-    }
-    return record;
+    return record.subarray(0, size);
   }
 
   /**
-   * Reads exactly the requested number of bytes, waiting for more chunks.
+   * Fills the target with the next bytes, waiting for more chunks.
    *
-   * @param length - Byte count to read.
-   * @returns A new array holding the bytes.
+   * @param target - Array to fill completely.
    * @throws Error if the stream ends first.
    */
-  private async readExact(length: number): Promise<Uint8Array> {
-    while (this.available < length) {
-      const { done, value } = await this.reader.read();
-
-      if (done) {
-        throw new Error("RPC connection closed");
-      }
-
-      this.chunks.push(value);
-      this.available += value.length;
-    }
-
-    const bytes = new Uint8Array(length);
+  private async readInto(target: Uint8Array): Promise<void> {
     let filled = 0;
 
-    while (filled < length) {
-      const chunk = this.chunks[0]!;
-      const take = Math.min(chunk.length, length - filled);
-      bytes.set(chunk.subarray(0, take), filled);
-      filled += take;
+    while (filled < target.length) {
+      if (this.pending.length === 0) {
+        const { done, value } = await this.reader.read();
 
-      if (take === chunk.length) {
-        this.chunks.shift();
-      } else {
-        this.chunks[0] = chunk.subarray(take);
+        if (done) {
+          throw new Error("RPC connection closed");
+        }
+
+        this.pending = value;
+        continue;
       }
-    }
 
-    this.available -= length;
-    return bytes;
+      const take = Math.min(this.pending.length, target.length - filled);
+      target.set(this.pending.subarray(0, take), filled);
+      this.pending = this.pending.subarray(take);
+      filled += take;
+    }
   }
 }

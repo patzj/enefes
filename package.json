@@ -1,7 +1,7 @@
 {
   "name": "enefes",
-  "version": "0.1.1",
-  "description": "",
+  "version": "0.2.0",
+  "description": "TypeScript NFS client for Cloudflare Workers and modern JavaScript runtimes",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -27,7 +27,16 @@
     "type": "git",
     "url": "git+https://github.com/patzj/enefes.git"
   },
-  "keywords": [],
+  "keywords": [
+    "nfs",
+    "nfs-client",
+    "nfsv3",
+    "network-file-system",
+    "nas",
+    "filesystem",
+    "cloudflare",
+    "cloudflare-workers"
+  ],
   "author": "",
   "license": "Apache-2.0",
   "type": "module",

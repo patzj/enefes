@@ -109,6 +109,21 @@ describe("RpcClient", () => {
     expect(server.calls).toHaveLength(1);
   });
 
+  it("returns replies that arrive within the timeout", async () => {
+    const server = fakeServer((call, results) => results.writeUint32(7));
+    const client = new RpcClient(server, { timeout: 1000 });
+
+    expect((await client.call(1, 1, 0)).readUint32()).toBe(7);
+  });
+
+  it("times out and refuses further calls when the server does not reply", async () => {
+    const silent = { readable: new ReadableStream<Uint8Array>(), writable: new WritableStream<Uint8Array>() };
+    const client = new RpcClient(silent, { timeout: 10 });
+
+    await expect(client.call(1, 1, 0)).rejects.toThrow("RPC call timed out");
+    await expect(client.call(1, 1, 0)).rejects.toThrow("RPC connection unusable");
+  });
+
   it("closes the socket", async () => {
     const server = fakeServer(() => {});
 

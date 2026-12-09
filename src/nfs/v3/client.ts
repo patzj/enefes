@@ -45,6 +45,8 @@ export type ReadStreamOptions = {
   end?: bigint;
   /** Bytes requested per READ call. */
   chunkSize?: number;
+  /** Closes the client when the stream ends, fails, or is cancelled. */
+  autoClose?: boolean;
 };
 
 export class Nfs3Client {
@@ -157,19 +159,22 @@ export class Nfs3Client {
 
   /**
    * Lists every entry in a directory, including `.` and `..`.
+   * The whole listing is held in memory.
    *
    * @param directory - Directory file handle.
    * @returns The entries in server order.
    * @throws NfsError if the server reports a failure.
-   * @throws Error if a page neither advances the cookie nor reaches the end.
+   * @throws Error if a page repeats an earlier cookie without reaching the end.
    */
   async readdir(directory: Uint8Array): Promise<DirEntry[]> {
     const entries: DirEntry[] = [];
+    const requested = new Set<bigint>();
     let cookie = 0n;
     let verifier: Uint8Array = new Uint8Array(NFS3_COOKIEVERFSIZE);
     let eof = false;
 
     while (!eof) {
+      requested.add(cookie);
       const reader = await this.rpc.call(NFS_PROGRAM, NFS_V3, Nfs3Procedure.ReadDir, (writer) => {
         writeHandle(writer, directory);
         writer.writeUint64(cookie);
@@ -179,7 +184,6 @@ export class Nfs3Client {
       readStatus(reader);
       readPostOpAttr(reader);
       verifier = reader.readFixedOpaque(NFS3_COOKIEVERFSIZE);
-      const previous = cookie;
 
       // entry3 is a linked list encoded as a sequence of optional values.
       while (reader.readBool()) {
@@ -191,8 +195,8 @@ export class Nfs3Client {
 
       eof = reader.readBool();
 
-      // Without progress or EOF the listing would loop forever.
-      if (!eof && cookie === previous) {
+      // Any repeated cookie, not just the last, would loop forever.
+      if (!eof && requested.has(cookie)) {
         throw new Error("NFS readdir made no progress");
       }
     }
@@ -205,42 +209,55 @@ export class Nfs3Client {
    * Each pull issues one READ call, so only one chunk is buffered at a time.
    *
    * @param handle - File handle.
-   * @param options - Byte range and chunk size.
+   * @param options - Byte range, chunk size, and whether to close the client.
    * @returns A stream of the file's bytes.
    */
   readStream(handle: Uint8Array, options: ReadStreamOptions = {}): ReadableStream<Uint8Array> {
-    const { end, chunkSize = DEFAULT_CHUNK_SIZE } = options;
+    const { end, chunkSize = DEFAULT_CHUNK_SIZE, autoClose = false } = options;
     let offset = options.start ?? 0n;
+    const finish = async () => {
+      if (autoClose) {
+        await this.close();
+      }
+    };
 
     return new ReadableStream<Uint8Array>({
       pull: async (controller) => {
-        const remaining = end === undefined ? undefined : end - offset;
+        try {
+          const remaining = end === undefined ? undefined : end - offset;
 
-        if (remaining !== undefined && remaining <= 0n) {
-          controller.close();
-          return;
-        }
+          if (remaining !== undefined && remaining <= 0n) {
+            controller.close();
+            await finish();
+            return;
+          }
 
-        const count = remaining === undefined || remaining > BigInt(chunkSize)
-          ? chunkSize
-          : Number(remaining);
-        const result = await this.read(handle, offset, count);
+          const count = remaining === undefined || remaining > BigInt(chunkSize)
+            ? chunkSize
+            : Number(remaining);
+          const result = await this.read(handle, offset, count);
 
-        // Without progress or EOF the stream would loop forever.
-        if (result.data.length === 0 && !result.eof) {
-          throw new Error("NFS read returned no data");
-        }
+          // Without progress or EOF the stream would loop forever.
+          if (result.data.length === 0 && !result.eof) {
+            throw new Error("NFS read returned no data");
+          }
 
-        offset += BigInt(result.data.length);
+          offset += BigInt(result.data.length);
 
-        if (result.data.length > 0) {
-          controller.enqueue(result.data);
-        }
+          if (result.data.length > 0) {
+            controller.enqueue(result.data);
+          }
 
-        if (result.eof || offset === end) {
-          controller.close();
+          if (result.eof || offset === end) {
+            controller.close();
+            await finish();
+          }
+        } catch (error) {
+          await finish();
+          throw error;
         }
       },
+      cancel: finish,
     });
   }
 

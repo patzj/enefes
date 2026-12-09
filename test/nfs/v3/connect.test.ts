@@ -68,4 +68,22 @@ describe("connectNfs3", () => {
       .rejects.toThrow("MOUNT failed: Access");
     expect(mountd.closed).toBe(true);
   });
+
+  it("applies the timeout to its calls", async () => {
+    const silent = {
+      readable: new ReadableStream<Uint8Array>(),
+      writable: new WritableStream<Uint8Array>(),
+      close: () => {},
+    };
+
+    await expect(connectNfs3({ host: "10.0.0.2", connect: () => silent, path: "/srv", timeout: 10 }))
+      .rejects.toThrow("RPC call timed out");
+  });
+
+  it("rejects an invalid maximum record size instead of using the default", async () => {
+    const { connect } = servers();
+
+    await expect(connectNfs3({ host: "10.0.0.2", connect, path: "/srv", maxRecordSize: 0 }))
+      .rejects.toThrow("RPC max record size invalid");
+  });
 });
