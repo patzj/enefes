@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MountStatus } from "../../../src/mount/v3.js";
 import { connectNfs3 } from "../../../src/nfs/v3/connect.js";
 import { Nfs3Status } from "../../../src/nfs/v3/types.js";
@@ -78,6 +78,32 @@ describe("connectNfs3", () => {
 
     await expect(connectNfs3({ host: "10.0.0.2", connect: () => silent, path: "/srv", timeout: 10 }))
       .rejects.toThrow("RPC call timed out");
+  });
+
+  it("applies the timeout to opening connections", async () => {
+    const connect = () => new Promise<RpcSocket>(() => {});
+
+    await expect(connectNfs3({ host: "10.0.0.2", connect, path: "/srv", timeout: 10 }))
+      .rejects.toThrow("Connect timed out");
+  });
+
+  it("closes a connection that opens after the timeout", async () => {
+    const { portmap } = servers();
+    let open: ((socket: RpcSocket) => void) | undefined;
+    const connect = () => new Promise<RpcSocket>((resolve) => { open = resolve; });
+
+    await expect(connectNfs3({ host: "10.0.0.2", connect, path: "/srv", timeout: 10 }))
+      .rejects.toThrow("Connect timed out");
+    open!(portmap);
+
+    await vi.waitFor(() => expect(portmap.closed).toBe(true));
+  });
+
+  it("passes connection errors through", async () => {
+    const connect = () => Promise.reject(new Error("ECONNREFUSED"));
+
+    await expect(connectNfs3({ host: "10.0.0.2", connect, path: "/srv", timeout: 10 }))
+      .rejects.toThrow("ECONNREFUSED");
   });
 
   it("rejects an invalid maximum record size instead of using the default", async () => {

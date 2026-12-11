@@ -146,7 +146,7 @@ export class RpcClient {
       const exchange = this.writer
         .write(frameRecord(writer.bytes()))
         .then(() => this.records.read());
-      record = await withTimeout(exchange, this.timeout);
+      record = await withTimeout(exchange, this.timeout, "RPC call timed out");
     } catch (error) {
       this.broken = true;
       throw error;
@@ -175,17 +175,22 @@ export class RpcClient {
  *
  * @param promise - Work to wait for.
  * @param ms - Milliseconds to wait, or undefined to wait indefinitely.
+ * @param message - Error message when the time runs out.
  * @returns The promise's value.
  * @throws Error if the time runs out first.
  */
-async function withTimeout<T>(promise: Promise<T>, ms: number | undefined): Promise<T> {
+export async function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number | undefined,
+  message: string,
+): Promise<T> {
   if (ms === undefined) {
     return promise;
   }
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const expired = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("RPC call timed out")), ms);
+    timer = setTimeout(() => reject(new Error(message)), ms);
   });
 
   try {

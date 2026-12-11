@@ -89,7 +89,7 @@ connect: (address) => env.NFS.connect(address),
 
 The mount daemon port is looked up through the portmapper on port 111.
 Pass `mountPort` to skip that lookup, and `nfsPort` if NFS is not on 2049.
-Pass `timeout` in milliseconds to fail calls when the server stops replying.
+Pass `timeout` in milliseconds to fail when a connection does not open or the server stops replying.
 
 Provider-specific setup guides:
 

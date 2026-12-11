@@ -1,7 +1,7 @@
 import { MOUNT_PROGRAM, MOUNT_V3, mount } from "../../mount/v3.js";
 import { getPort, PORTMAP_PORT } from "../../portmap.js";
 import type { RpcOpaqueAuth } from "../../rpc/auth.js";
-import { RpcClient, type RpcClientOptions, type RpcSocket } from "../../rpc/client.js";
+import { RpcClient, type RpcClientOptions, type RpcSocket, withTimeout } from "../../rpc/client.js";
 import { Nfs3Client } from "./client.js";
 import { NFS_PORT } from "./types.js";
 
@@ -23,7 +23,10 @@ export type ConnectNfs3Options = {
   mountPort?: number;
   /** Largest accepted reply in bytes. Defaults to 2 MiB. */
   maxRecordSize?: number;
-  /** Milliseconds to wait for each reply. Waits indefinitely when omitted. */
+  /**
+   * Milliseconds to wait for each connection to open and for each reply.
+   * Waits indefinitely when omitted.
+   */
   timeout?: number;
 };
 
@@ -52,7 +55,21 @@ export async function connectNfs3(options: ConnectNfs3Options): Promise<Nfs3Clie
     rpcOptions.timeout = options.timeout;
   }
 
-  const open = (port: number) => options.connect(address(options.host, port));
+  // An unreachable host that drops packets would otherwise wait for the
+  // runtime's own connect limit (75 s on macOS) instead of the timeout.
+  const open = async (port: number): Promise<RpcSocket> => {
+    const pending = Promise.resolve(options.connect(address(options.host, port)));
+
+    try {
+      return await withTimeout(pending, options.timeout, "Connect timed out");
+    } catch (error) {
+      // The connection may still open after the timeout; close it rather
+      // than leak it. Nobody awaits this, so a failed connect or close is
+      // ignored instead of becoming an unhandled rejection.
+      pending.then((socket) => socket.close?.()).catch(() => {});
+      throw error;
+    }
+  };
 
   const withClient = async <T>(port: number, use: (rpc: RpcClient) => Promise<T>): Promise<T> => {
     const rpc = new RpcClient(await open(port), rpcOptions);
