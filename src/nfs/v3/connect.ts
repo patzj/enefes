@@ -2,6 +2,7 @@ import { MOUNT_PROGRAM, MOUNT_V3, mount } from "../../mount/v3.js";
 import { getPort, PORTMAP_PORT } from "../../portmap.js";
 import type { RpcOpaqueAuth } from "../../rpc/auth.js";
 import { RpcClient, type RpcClientOptions, type RpcSocket } from "../../rpc/client.js";
+import { withTimeout } from "../../timeout.js";
 import { Nfs3Client } from "./client.js";
 import { NFS_PORT } from "./types.js";
 
@@ -23,7 +24,7 @@ export type ConnectNfs3Options = {
   mountPort?: number;
   /** Largest accepted reply in bytes. Defaults to 2 MiB. */
   maxRecordSize?: number;
-  /** Milliseconds to wait for each reply. Waits indefinitely when omitted. */
+  /** Milliseconds per connection attempt or RPC call. No limit by default. */
   timeout?: number;
 };
 
@@ -52,7 +53,23 @@ export async function connectNfs3(options: ConnectNfs3Options): Promise<Nfs3Clie
     rpcOptions.timeout = options.timeout;
   }
 
-  const open = (port: number) => options.connect(address(options.host, port));
+  const open = async (port: number): Promise<RpcSocket> => {
+    const pending = Promise.resolve(options.connect(address(options.host, port)));
+    const ready = pending.then(async (socket) => {
+      await socket.opened;
+      return socket;
+    });
+
+    try {
+      return await (options.timeout === undefined
+        ? ready
+        : withTimeout(ready, options.timeout, "Connection timed out"));
+    } catch (error) {
+      // The adapter may still return a socket after the timeout.
+      pending.then((socket) => socket.close?.()).catch(() => {});
+      throw error;
+    }
+  };
 
   const withClient = async <T>(port: number, use: (rpc: RpcClient) => Promise<T>): Promise<T> => {
     const rpc = new RpcClient(await open(port), rpcOptions);
