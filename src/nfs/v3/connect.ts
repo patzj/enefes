@@ -24,10 +24,7 @@ export type ConnectNfs3Options = {
   mountPort?: number;
   /** Largest accepted reply in bytes. Defaults to 2 MiB. */
   maxRecordSize?: number;
-  /**
-   * Milliseconds to wait for each connection to open and each RPC call to complete.
-   * Waits indefinitely when omitted.
-   */
+  /** Milliseconds per connection attempt or RPC call. No limit by default. */
   timeout?: number;
 };
 

@@ -19,7 +19,7 @@ import {
 export type RpcSocket = {
   readable: ReadableStream<Uint8Array>;
   writable: WritableStream<Uint8Array>;
-  /** Resolves when the connection opens, if the socket is returned early. */
+  /** Resolves when the connection opens. */
   opened?: Promise<unknown>;
   close?: () => unknown;
 };

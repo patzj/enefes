@@ -1,12 +1,4 @@
-/**
- * Waits for a promise, failing if it does not settle in time.
- *
- * @param promise - Work to wait for.
- * @param milliseconds - How long to wait.
- * @param message - Error message on timeout.
- * @returns The promise's value.
- * @throws Error if the time runs out first.
- */
+/** Timing out does not cancel the underlying work. */
 export async function withTimeout<T>(
   promise: Promise<T>,
   milliseconds: number,
