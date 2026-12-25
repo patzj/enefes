@@ -1,0 +1,22 @@
+#!/bin/sh
+set -ex
+mount -o ro LABEL=cidata /mnt
+cp -r /mnt/fixtures /exports
+chmod -R a+rX /exports
+export DEBIAN_FRONTEND=noninteractive
+dpkg -i /mnt/packages/*.deb
+mkdir -p /etc/nfs.conf.d
+cat > /etc/nfs.conf.d/enefes.conf <<'CONFIG'
+[nfsd]
+vers2=y
+vers3=y
+vers4=n
+tcp=y
+udp=n
+[mountd]
+port=20048
+CONFIG
+echo '/exports *(ro,all_squash,insecure,no_subtree_check)' > /etc/exports
+systemctl restart nfs-mountd nfs-server
+exportfs -v
+rpcinfo -p

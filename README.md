@@ -164,17 +164,29 @@ Web streams, `TextEncoder`/`TextDecoder`, and `crypto.getRandomValues`.
 
 ## Development
 
-Install dependencies:
+Install dependencies and run the unit tests.
 
 ```sh
 npm install
-```
-
-Run tests:
-
-```sh
 npm test
 ```
+
+### Local integration tests
+
+The integration tests use Docker Compose to start a Linux server that supports
+both NFSv2 and NFSv3. Startup can take several minutes.
+
+```sh
+npm run nfs:up
+npm run test:integration
+```
+
+Leave the server running between test runs. If you change files in
+`test/integration/fixtures`, run `npm run nfs:up` again to refresh the read-only
+export. When you're done, stop the server with `npm run nfs:down`.
+
+If the server fails to start, check the logs with
+`docker compose -f test/integration/compose.yml logs nfs`.
 
 ## License
 
