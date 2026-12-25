@@ -1,0 +1,15 @@
+name: enefes-integration
+services:
+  nfs:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - "127.0.0.1:10111:10111"
+      - "127.0.0.1:12049:12049"
+      - "127.0.0.1:20048:20048"
+    healthcheck:
+      test: ["CMD", "sh", "/vm/check.sh"]
+      interval: 5s
+      timeout: 4s
+      retries: 120

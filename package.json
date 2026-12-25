@@ -20,6 +20,9 @@
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "test:integration": "vitest run --config test/integration/vitest.config.ts",
+    "nfs:up": "docker compose -f test/integration/compose.yml up --build -d --wait",
+    "nfs:down": "docker compose -f test/integration/compose.yml down",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest"
   },

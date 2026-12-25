@@ -8,7 +8,7 @@ export default [
   },
   js.configs.recommended,
   {
-    files: ["**/*.{js,ts}"],
+    files: ["**/*.{js,mjs,ts}"],
     rules: {
       "eol-last": ["error", "always"],
       semi: ["error", "always"],
