@@ -1,8 +1,14 @@
 import type { RpcClient } from "../../rpc/client.js";
 import {
+  type DirEntry,
+  NFS_PROGRAM,
+  pathComponents,
+  type ReadStreamOptions,
+  streamFile,
+} from "../common.js";
+import {
   type Fattr3,
   NFS3_COOKIEVERFSIZE,
-  NFS_PROGRAM,
   NFS_V3,
   Nfs3Procedure,
   readFattr3,
@@ -11,6 +17,8 @@ import {
   readStatus,
   writeHandle,
 } from "./types.js";
+
+export type { DirEntry, ReadStreamOptions } from "../common.js";
 
 // Fewer round trips than small reads while staying well under the default
 // maximum record size. Servers may still return less than requested.
@@ -31,22 +39,6 @@ export type ReadResult = {
   data: Uint8Array;
   eof: boolean;
   attributes: Fattr3 | undefined;
-};
-
-export type DirEntry = {
-  fileid: bigint;
-  name: string;
-};
-
-export type ReadStreamOptions = {
-  /** First byte to read. Defaults to zero. */
-  start?: bigint;
-  /** Byte offset to stop before, like `Blob.slice`. Defaults to end of file. */
-  end?: bigint;
-  /** Bytes requested per READ call. */
-  chunkSize?: number;
-  /** Closes the client when the stream ends, fails, or is cancelled. */
-  autoClose?: boolean;
 };
 
 export class Nfs3Client {
@@ -110,11 +102,7 @@ export class Nfs3Client {
    * @throws RangeError if a component is `..` or contains NUL.
    */
   async lookupPath(path: string, from = this.root): Promise<PathResult> {
-    const names = path.split("/").filter((name) => name !== "" && name !== ".");
-
-    if (names.includes("..")) {
-      throw new RangeError("NFS path escapes directory");
-    }
+    const names = pathComponents(path);
     let result: LookupResult = { handle: from, attributes: undefined };
 
     for (const name of names) {
@@ -213,52 +201,7 @@ export class Nfs3Client {
    * @returns A stream of the file's bytes.
    */
   readStream(handle: Uint8Array, options: ReadStreamOptions = {}): ReadableStream<Uint8Array> {
-    const { end, chunkSize = DEFAULT_CHUNK_SIZE, autoClose = false } = options;
-    let offset = options.start ?? 0n;
-    const finish = async () => {
-      if (autoClose) {
-        await this.close();
-      }
-    };
-
-    return new ReadableStream<Uint8Array>({
-      pull: async (controller) => {
-        try {
-          const remaining = end === undefined ? undefined : end - offset;
-
-          if (remaining !== undefined && remaining <= 0n) {
-            controller.close();
-            await finish();
-            return;
-          }
-
-          const count = remaining === undefined || remaining > BigInt(chunkSize)
-            ? chunkSize
-            : Number(remaining);
-          const result = await this.read(handle, offset, count);
-
-          // Without progress or EOF the stream would loop forever.
-          if (result.data.length === 0 && !result.eof) {
-            throw new Error("NFS read returned no data");
-          }
-
-          offset += BigInt(result.data.length);
-
-          if (result.data.length > 0) {
-            controller.enqueue(result.data);
-          }
-
-          if (result.eof || offset === end) {
-            controller.close();
-            await finish();
-          }
-        } catch (error) {
-          await finish();
-          throw error;
-        }
-      },
-      cancel: finish,
-    });
+    return streamFile(this, handle, options, DEFAULT_CHUNK_SIZE);
   }
 
   /** Closes the connection to the NFS server. */
