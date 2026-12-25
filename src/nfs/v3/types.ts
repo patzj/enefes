@@ -2,9 +2,7 @@ import type { XdrReader } from "../../xdr/reader.js";
 import type XdrWriter from "../../xdr/writer.js";
 
 // Types from NFS version 3 (RFC 1813, section 2).
-export const NFS_PROGRAM = 100003;
 export const NFS_V3 = 3;
-export const NFS_PORT = 2049;
 
 const NFS3_FHSIZE = 64;
 export const NFS3_COOKIEVERFSIZE = 8;

@@ -14,7 +14,7 @@
 `enefes` is a TypeScript NFS client for modern JavaScript runtimes.
 
 It is built for reading files, such as serving media, from runtimes like Cloudflare Workers.
-The project currently targets NFSv3, with NFSv2 and NFSv4 support planned.
+It supports NFSv2 and NFSv3. NFSv4 support is planned.
 
 ## Status
 
@@ -23,8 +23,8 @@ Early development. The API may change before 1.0.
 Supported today:
 
 - ONC RPC over TCP with `AUTH_NONE` and `AUTH_SYS`
-- Portmapper `GETPORT` and MOUNT v3 `MNT` / `UMNT`
-- NFSv3 `GETATTR`, `LOOKUP`, `READ`, and `READDIR`
+- Portmapper `GETPORT` and MOUNT v1 / v3 `MNT` / `UMNT`
+- NFSv2 and NFSv3 `GETATTR`, `LOOKUP`, `READ`, and `READDIR`
 - Path lookup and byte-range streaming via `ReadableStream`
 
 ## Installation
@@ -35,11 +35,45 @@ npm install enefes
 
 ## Usage
 
-Runtimes like Workers cannot mount a file system, so `enefes` speaks NFS over plain TCP sockets.
-It works with any NFS server the runtime can reach over TCP.
+Choose [NFSv3](#using-nfsv3) or [NFSv2](#using-nfsv2) to match your server.
+Both clients use TCP and accept the same connection options. Neither switches versions automatically.
 
-`connect` receives a `host:port` address and returns a socket with `readable` and `writable` Web streams.
-On Workers, `connect` from `cloudflare:sockets` can be passed as-is:
+### Connecting
+
+Pass the server `host`, the exported directory `path`, and a `connect` function.
+It receives a `host:port` address and returns a socket with `readable` and `writable` Web streams.
+On Workers, pass `connect` from `cloudflare:sockets` directly.
+The default credential is `AUTH_NONE`. Use `authSys({ uid, gid })` for exports that require `AUTH_SYS`.
+
+For a server in a private network, pass the `connect()` of a
+[Workers VPC](https://developers.cloudflare.com/workers-vpc/) Network binding instead:
+
+```ts
+connect: (address) => env.NFS.connect(address),
+```
+
+The mount daemon port is looked up through the portmapper on port 111.
+Pass `mountPort` to skip that lookup, and `nfsPort` if NFS is not on 2049.
+Set `timeout` in milliseconds per connection attempt or RPC call.
+The client waits indefinitely by default.
+
+For provider-specific instructions, see the [GCP Filestore setup guide](docs/setup/gcp-filestore.md).
+
+### Streaming files
+
+Both versions use `bigint` for sizes, offsets, filesystem IDs, and file IDs.
+To stream a byte range, pass `start` and an exclusive `end` in bytes.
+
+```ts
+nfs.readStream(handle, { start: 1000n, end: 2000n });
+```
+
+Each client holds one TCP connection. Set `autoClose: true` to close it when the stream ends, fails, or is cancelled.
+Otherwise, call `close()` when you are done.
+
+## Using NFSv3
+
+Use `connectNfs3` with a server that offers NFSv3 and MOUNT v3 over TCP.
 
 ```ts
 import { connect } from "cloudflare:sockets";
@@ -69,32 +103,47 @@ export default {
 };
 ```
 
-Each client holds one TCP connection. `autoClose` closes it when the stream ends, fails, or is cancelled.
-Otherwise, call `close()` when you are done.
+- NFSv3 sizes and offsets are unsigned 64-bit values.
+- `readStream` defaults to 256 KiB per read.
+- `lookup` and `read` may omit `Fattr3` attributes. `lookupPath` always returns them. Timestamps use `seconds` and `nseconds` (nanoseconds).
+- For NFSv3 errors, compare `NfsError.status` with `Nfs3Status`.
 
-To serve an HTTP range, pass `start` and an exclusive `end` in bytes:
+## Using NFSv2
 
-```ts
-nfs.readStream(handle, { start: 1000n, end: 2000n });
-```
-
-Sizes and offsets are `bigint`, as NFSv3 uses 64-bit values.
-
-For a server in a private network, pass the `connect()` of a
-[Workers VPC](https://developers.cloudflare.com/workers-vpc/) Network binding instead:
+Use `connectNfs2` with a server that offers NFSv2 and MOUNT v1 over TCP.
 
 ```ts
-connect: (address) => env.NFS.connect(address),
+import { connect } from "cloudflare:sockets";
+import { authSys, connectNfs2 } from "enefes";
+
+export default {
+  async fetch(request: Request): Promise<Response> {
+    const nfs = await connectNfs2({
+      host: "nas.example.com",
+      connect,
+      path: "/srv/media",
+      credential: authSys({ uid: 1000, gid: 1000 }),
+    });
+
+    try {
+      const path = decodeURIComponent(new URL(request.url).pathname);
+      const { handle, attributes } = await nfs.lookupPath(path);
+
+      return new Response(nfs.readStream(handle, { autoClose: true }), {
+        headers: { "content-length": String(attributes.size) },
+      });
+    } catch (error) {
+      await nfs.close();
+      throw error;
+    }
+  },
+};
 ```
 
-The mount daemon port is looked up through the portmapper on port 111.
-Pass `mountPort` to skip that lookup, and `nfsPort` if NFS is not on 2049.
-Set `timeout` in milliseconds per connection attempt or RPC call.
-The client waits indefinitely by default.
-
-Provider-specific setup guides:
-
-- [GCP Filestore](docs/setup/gcp-filestore.md)
+- NFSv2 sizes and offsets are unsigned 32-bit values. Names are limited to 255 UTF-8 bytes.
+- `readStream` defaults to 8 KiB per read. This is also the maximum for `read` and `readStream` chunks.
+- `lookup`, `read`, and `lookupPath` always return `Fattr2` attributes. Timestamps use `seconds` and `useconds` (microseconds).
+- For NFSv2 errors, compare `Nfs2Error.status` with `Nfs2Status`.
 
 ## Server requirements
 

@@ -1,5 +1,13 @@
+export { mountV1, unmountV1 } from "./mount/v1.js";
+export type { MountV1Result } from "./mount/v1.js";
 export { MountError, MountStatus, mount, unmount } from "./mount/v3.js";
 export type { MountResult } from "./mount/v3.js";
+export { Nfs2Client } from "./nfs/v2/client.js";
+export type { Nfs2LookupResult, Nfs2ReadResult } from "./nfs/v2/client.js";
+export { connectNfs2 } from "./nfs/v2/connect.js";
+export type { ConnectNfs2Options } from "./nfs/v2/connect.js";
+export { Nfs2Error, Nfs2FileType, Nfs2Status } from "./nfs/v2/types.js";
+export type { Fattr2, Nfs2Time } from "./nfs/v2/types.js";
 export { Nfs3Client } from "./nfs/v3/client.js";
 export type { DirEntry, LookupResult, PathResult, ReadResult, ReadStreamOptions } from "./nfs/v3/client.js";
 export { connectNfs3 } from "./nfs/v3/connect.js";
