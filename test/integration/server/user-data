@@ -1,11 +1,90 @@
 #!/bin/sh
+# Any failed step stops the script before NFS starts, so the server never becomes healthy.
 set -ex
 mount -o ro LABEL=cidata /mnt
+
+# Public export. Large files are generated here to keep them out of Git.
 cp -r /mnt/fixtures /exports
+mkdir /exports/many /exports/links
+python3 - <<'PYTHON'
+for i in range(1, 2049):
+    name = f"file-{i:04}.txt"
+    with open(f"/exports/many/{name}", "w") as file:
+        file.write(name)
+
+size = 1024 * 1024 + 37
+with open("/exports/pattern.bin", "wb") as file:
+    # A prime period keeps misplaced chunks from matching.
+    file.write((bytes(range(251)) * (size // 251 + 1))[:size])
+
+
+def sparse(name, size, markers):
+    with open(f"/exports/{name}", "wb") as file:
+        file.truncate(size)
+        for offset, marker in markers:
+            file.seek(offset)
+            file.write(marker)
+
+
+two_gib = (2**31 - 8, b"NFS-2GIB-MARKER!")
+four_gib = (2**32 - 8, b"NFS-4GIB-MARKER!")
+eof = b"NFS-EOF--MARKER!"
+sparse("sparse-4g-minus-1.bin", 2**32 - 1, [two_gib, (2**32 - 17, eof)])
+sparse("sparse-over-4g.bin", 2**32 + 65537, [two_gib, four_gib, (2**32 + 65521, eof)])
+PYTHON
 chmod -R a+rX /exports
+
+printf target.txt > /exports/links/target.txt
+ln -s target.txt /exports/links/relative
+ln -s /exports/hello.txt /exports/links/absolute
+ln -s missing.txt /exports/links/dangling
+ln -s ../hello.txt /exports/links/parent
+ln -s cycle /exports/links/cycle
+
+# Identity export. Each file contains its own path.
+cat > /tmp/identity <<'TABLE'
+public.txt 1101:2101 444
+owner.txt 1101:2101 400
+group.txt 1102:2102 40
+anonymous.txt 65534:65534 400
+root.txt 0:0 400
+private 1101:2101 700
+private/message.txt 1101:2101 444
+TABLE
+mkdir -p /identity/private
+chmod 755 /identity
+while read -r path owner mode; do
+  [ -d "/identity/$path" ] || printf %s "$path" > "/identity/$path"
+  chown "$owner" "/identity/$path"
+  chmod "$mode" "/identity/$path"
+done < /tmp/identity
+
+# Verify the fixtures.
+(cd /identity && stat -c '%n %u:%g %a' $(cut -d ' ' -f 1 /tmp/identity)) | diff /tmp/identity -
+[ "$(stat -c '%u:%g %a' /identity)" = "0:0 755" ]
+[ "$(find /exports/many -type f | wc -l)" -eq 2048 ]
+[ "$(stat -c %s /exports/pattern.bin)" = 1048613 ]
+[ "$(stat -c %s /exports/sparse-4g-minus-1.bin)" = 4294967295 ]
+[ "$(stat -c %s /exports/sparse-over-4g.bin)" = 4295032833 ]
+sync
+for file in /exports/sparse-*.bin; do
+  [ "$(du -k "$file" | cut -f 1)" -le 64 ]
+done
+[ "$(readlink /exports/links/relative)" = target.txt ]
+[ "$(readlink /exports/links/absolute)" = /exports/hello.txt ]
+[ "$(readlink /exports/links/dangling)" = missing.txt ]
+[ "$(readlink /exports/links/parent)" = ../hello.txt ]
+[ "$(readlink /exports/links/cycle)" = cycle ]
+
+# Don't let the packages start NFS before it is configured.
+printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
+chmod +x /usr/sbin/policy-rc.d
 export DEBIAN_FRONTEND=noninteractive
 dpkg -i /mnt/packages/*.deb
+rm /usr/sbin/policy-rc.d
+
 mkdir -p /etc/nfs.conf.d
+# manage-gids would replace the groups in each request with the guest's own.
 cat > /etc/nfs.conf.d/enefes.conf <<'CONFIG'
 [nfsd]
 vers2=y
@@ -15,8 +94,24 @@ tcp=y
 udp=n
 [mountd]
 port=20048
+manage-gids=n
 CONFIG
-echo '/exports *(ro,all_squash,insecure,no_subtree_check)' > /etc/exports
-systemctl restart nfs-mountd nfs-server
+cat > /etc/exports <<'EXPORTS'
+/exports *(ro,all_squash,insecure,no_subtree_check)
+/identity *(ro,root_squash,no_all_squash,insecure,anonuid=65534,anongid=65534,no_subtree_check)
+EXPORTS
+
+# Verify the exports. Unlike exportfs -v, etab also lists default options.
+exportfs -ra
+cat /var/lib/nfs/etab
+grep -E '^/exports[[:space:]]+\*\(ro,.*,insecure,root_squash,all_squash,' /var/lib/nfs/etab
+grep -E '^/identity[[:space:]]+\*\(ro,.*,insecure,root_squash,no_all_squash,.*anonuid=65534,anongid=65534,' /var/lib/nfs/etab
+[ "$(nfsconf --get mountd manage-gids)" = n ]
+
+uname -r
+dpkg-query -W keyutils libnfsidmap1 nfs-common nfs-kernel-server rpcbind
+
+systemctl daemon-reload
+systemctl start rpcbind.socket nfs-server
 exportfs -v
 rpcinfo -p
