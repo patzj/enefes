@@ -69,6 +69,40 @@ describe("connectNfs3", () => {
     expect(mountd.closed).toBe(true);
   });
 
+  it("preserves the mount failure when close rejects", async () => {
+    const mountd = fakeServer((_, results) => results.writeEnum(MountStatus.Access));
+    const close = vi.fn(async () => { throw new Error("Close failed"); });
+    const connect = () => ({ ...mountd, close });
+    await expect(connectNfs3({ host: "nas", connect, path: "/srv", mountPort: 1 }))
+      .rejects.toMatchObject({ name: "MountError", status: MountStatus.Access });
+    expect(close).toHaveBeenCalledOnce();
+    expect(mountd.readable.locked || mountd.writable.locked).toBe(false);
+  });
+
+  it("preserves portmapper errors when close throws", async () => {
+    const portmap = fakeServer((_, results) => results.writeUint32(0));
+    const close = vi.fn(() => { throw new Error("Close failed"); });
+    const connect = () => ({ ...portmap, close });
+    await expect(connectNfs3({ host: "nas", connect, path: "/srv" }))
+      .rejects.toThrow("RPC program not registered");
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("reports a close failure after successful discovery", async () => {
+    const { portmap } = servers();
+    const failure = new Error("Close failed");
+    const connect = vi.fn(() => ({ ...portmap, close: async () => { throw failure; } }));
+    await expect(connectNfs3({ host: "nas", connect, path: "/srv" })).rejects.toBe(failure);
+    expect(connect).toHaveBeenCalledOnce();
+  });
+
+  it("rejects an invalid timeout before connecting", async () => {
+    const { connect, addresses } = servers();
+    await expect(connectNfs3({ host: "nas", connect, path: "/srv", timeout: 0 }))
+      .rejects.toThrow("RPC timeout invalid");
+    expect(addresses).toEqual([]);
+  });
+
   it("applies the timeout to its calls", async () => {
     const silent = {
       readable: new ReadableStream<Uint8Array>(),
@@ -120,6 +154,21 @@ describe("connectNfs3 connection readiness", () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(close).toHaveBeenCalledOnce();
     expect(portmap.calls).toHaveLength(0);
+  });
+
+  it("cancels and aborts late sockets without an adapter close method", async () => {
+    const cancel = vi.fn();
+    const abort = vi.fn();
+    const socket = {
+      readable: new ReadableStream<Uint8Array>({ cancel }),
+      writable: new WritableStream<Uint8Array>({ abort }),
+    };
+    const connect = () => new Promise<RpcSocket>((resolve) => setTimeout(resolve, 20, socket));
+    const failure = expect(connectNfs3({ ...options, connect })).rejects.toThrow("Connection timed out");
+    await vi.advanceTimersByTimeAsync(20);
+    await failure;
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(abort).toHaveBeenCalledOnce();
   });
 
   it("shares one deadline between the adapter and socket readiness", async () => {

@@ -1,8 +1,11 @@
 import type { RpcClient } from "../../rpc/client.js";
 import {
+  checkName,
   type DirEntry,
   NFS_PROGRAM,
   pathComponents,
+  readData,
+  readName,
   type ReadStreamOptions,
   streamFile,
 } from "../common.js";
@@ -78,9 +81,7 @@ export class Nfs3Client {
    * @throws RangeError if the name is empty or contains a slash or NUL.
    */
   async lookup(directory: Uint8Array, name: string): Promise<LookupResult> {
-    if (name === "" || name.includes("/") || name.includes("\0")) {
-      throw new RangeError("NFS name invalid");
-    }
+    checkName(name);
 
     const reader = await this.rpc.call(NFS_PROGRAM, NFS_V3, Nfs3Procedure.Lookup, (writer) => {
       writeHandle(writer, directory);
@@ -88,7 +89,9 @@ export class Nfs3Client {
     });
     readStatus(reader);
     const handle = readHandle(reader);
-    return { handle, attributes: readPostOpAttr(reader) };
+    const attributes = readPostOpAttr(reader);
+    readPostOpAttr(reader); // Parent directory attributes.
+    return { handle, attributes };
   }
 
   /**
@@ -123,7 +126,7 @@ export class Nfs3Client {
    * @param count - Maximum bytes to read; servers may return fewer.
    * @returns The bytes read and whether the end of file was reached.
    * @throws NfsError if the server reports a failure.
-   * @throws RangeError if the server returns more bytes than requested.
+   * @throws RangeError if the reply count exceeds the request or differs from the data length.
    */
   async read(handle: Uint8Array, offset: bigint, count: number): Promise<ReadResult> {
     const reader = await this.rpc.call(NFS_PROGRAM, NFS_V3, Nfs3Procedure.Read, (writer) => {
@@ -133,14 +136,9 @@ export class Nfs3Client {
     });
     readStatus(reader);
     const attributes = readPostOpAttr(reader);
-    reader.readUint32(); // count, which repeats the data length
+    const returned = reader.readUint32();
     const eof = reader.readBool();
-    const data = reader.readOpaque();
-
-    // Callers such as readStream rely on this to stay within a byte range.
-    if (data.length > count) {
-      throw new RangeError("NFS read returned too much data");
-    }
+    const data = readData(reader, count, returned);
 
     return { data, eof, attributes };
   }
@@ -176,7 +174,7 @@ export class Nfs3Client {
       // entry3 is a linked list encoded as a sequence of optional values.
       while (reader.readBool()) {
         const fileid = reader.readUint64();
-        const name = reader.readString();
+        const name = readName(reader);
         cookie = reader.readUint64();
         entries.push({ fileid, name });
       }
@@ -199,8 +197,19 @@ export class Nfs3Client {
    * @param handle - File handle.
    * @param options - Byte range, chunk size, and whether to close the client.
    * @returns A stream of the file's bytes.
+   * @throws RangeError if an offset or the chunk size is out of range.
    */
   readStream(handle: Uint8Array, options: ReadStreamOptions = {}): ReadableStream<Uint8Array> {
+    for (const offset of [options.start, options.end]) {
+      if (offset !== undefined && (typeof offset !== "bigint" || offset < 0n || offset > 0xffffffffffffffffn)) {
+        throw new RangeError("NFS offset out of range");
+      }
+    }
+    const { chunkSize = DEFAULT_CHUNK_SIZE } = options;
+    if (!Number.isInteger(chunkSize) || chunkSize < 1 || chunkSize > 0xffffffff) {
+      throw new RangeError("NFS chunk size out of range");
+    }
+
     return streamFile(this, handle, options, DEFAULT_CHUNK_SIZE);
   }
 

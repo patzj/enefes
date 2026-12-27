@@ -1,8 +1,8 @@
 import { MOUNT_PROGRAM } from "../mount/common.js";
 import { getPort, PORTMAP_PORT } from "../portmap.js";
 import type { RpcOpaqueAuth } from "../rpc/auth.js";
-import { RpcClient, type RpcClientOptions, type RpcSocket } from "../rpc/client.js";
-import { withTimeout } from "../timeout.js";
+import { closeSocket, RpcClient, type RpcClientOptions, type RpcSocket } from "../rpc/client.js";
+import { checkTimeout, withTimeout } from "../timeout.js";
 
 const NFS_PORT = 2049;
 
@@ -24,7 +24,7 @@ export type ConnectOptions = {
   mountPort?: number;
   /** Largest accepted reply in bytes. Defaults to 2 MiB. */
   maxRecordSize?: number;
-  /** Milliseconds per connection attempt or RPC call. No limit by default. */
+  /** Whole milliseconds per connection attempt or call, 1 through 2,147,483,647. No limit by default. */
   timeout?: number;
 };
 
@@ -45,6 +45,7 @@ export async function connectExport(
   }
 
   if (options.timeout !== undefined) {
+    checkTimeout(options.timeout);
     rpcOptions.timeout = options.timeout;
   }
 
@@ -62,7 +63,7 @@ export async function connectExport(
       return new RpcClient(socket, rpcOptions);
     } catch (error) {
       // The adapter may still return a socket after the timeout.
-      pending.then((socket) => socket.close?.()).catch(() => {});
+      pending.then(closeSocket).catch(() => {});
       throw error;
     }
   };
@@ -70,11 +71,15 @@ export async function connectExport(
   const withClient = async <T>(port: number, use: (rpc: RpcClient) => Promise<T>): Promise<T> => {
     const rpc = await openClient(port);
 
+    let result: T;
     try {
-      return await use(rpc);
-    } finally {
-      await rpc.close();
+      result = await use(rpc);
+    } catch (error) {
+      rpc.close().catch(() => {});
+      throw error;
     }
+    await rpc.close();
+    return result;
   };
 
   const mountPort = options.mountPort ??

@@ -125,13 +125,12 @@ export function writeHandle(writer: XdrWriter, handle: Uint8Array): void {
  * @throws RangeError if the handle exceeds 64 bytes or data is incomplete.
  */
 export function readHandle(reader: XdrReader): Uint8Array {
-  const handle = reader.readOpaque();
-
-  if (handle.length > NFS3_FHSIZE) {
+  const length = reader.readUint32();
+  if (length > NFS3_FHSIZE) {
     throw new RangeError("NFS file handle too long");
   }
 
-  return handle;
+  return reader.readFixedOpaque(length);
 }
 
 /**

@@ -1,9 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Nfs3Client } from "../../../../src/nfs/v3/client.js";
 import { FileType, Nfs3Procedure, Nfs3Status, NfsError, readHandle } from "../../../../src/nfs/v3/types.js";
 import { RpcClient } from "../../../../src/rpc/client.js";
 import { fattr, writeFattr3, writePostOpAttr } from "../../helpers/nfs.js";
-import { type FakeCall, fakeServer } from "../../helpers/server.js";
+import { type FakeCall, fakeServer, signal } from "../../helpers/server.js";
 
 // A tiny tree: root (0) contains "movies" (1), which contains "a.mp4" (2).
 const content = Uint8Array.from({ length: 1000 }, (_, index) => index & 0xff);
@@ -115,6 +115,44 @@ describe("Nfs3Client", () => {
 
     expect(error).toBeInstanceOf(NfsError);
     expect(error).toHaveProperty("status", Nfs3Status.NoEnt);
+    expect(await nfs.getattr(nfs.root)).toEqual(attributes[0]);
+  });
+
+  it("consumes parent attributes without returning them as object attributes", async () => {
+    const handle = new Uint8Array(64);
+    const server = fakeServer((_, results) => {
+      results.writeEnum(Nfs3Status.Ok);
+      results.writeOpaque(handle);
+      writePostOpAttr(results);
+      writePostOpAttr(results, attributes[0]);
+    });
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+    expect(await nfs.lookup(nfs.root, "movies")).toEqual({ handle, attributes: undefined });
+  });
+
+  it.each(["object flag", "parent flag", "parent attributes"])("rejects LOOKUP missing %s", async (missing) => {
+    const server = fakeServer((_, results) => {
+      results.writeEnum(Nfs3Status.Ok);
+      results.writeOpaque(Uint8Array.of(1));
+      if (missing !== "object flag") {
+        writePostOpAttr(results);
+      }
+      if (missing === "parent attributes") {
+        results.writeBool(true);
+        results.writeUint32(1);
+      }
+    });
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+    await expect(nfs.lookup(nfs.root, "movies")).rejects.toThrow("XDR data not readable");
+  });
+
+  it("rejects oversized LOOKUP handles before reading their bytes", async () => {
+    const server = fakeServer((_, results) => {
+      results.writeEnum(Nfs3Status.Ok);
+      results.writeUint32(65);
+    });
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+    await expect(nfs.lookup(nfs.root, "movies")).rejects.toThrow("NFS file handle too long");
   });
 
   it("resolves a path from the root, ignoring empty and dot components", async () => {
@@ -176,6 +214,55 @@ describe("Nfs3Client", () => {
     expect(result.eof).toBe(true);
   });
 
+  it("allows direct zero-count READ", async () => {
+    const { nfs, server } = client();
+    expect(await nfs.read(Uint8Array.of(2), 0n, 0)).toMatchObject({ data: new Uint8Array(), eof: false });
+    expect(server.calls).toHaveLength(1);
+  });
+
+  it.each([[1, 2], [2, 1]])("rejects READ count %i with %i bytes", async (count, length) => {
+    const server = fakeServer((_, results) => {
+      results.writeEnum(Nfs3Status.Ok);
+      writePostOpAttr(results);
+      results.writeUint32(count);
+      results.writeBool(false);
+      results.writeOpaque(new Uint8Array(length));
+    });
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+    await expect(nfs.read(nfs.root, 0n, 4)).rejects.toThrow("NFS read count mismatch");
+  });
+
+  it.each([
+    [5, 5, "NFS read returned too much data"],
+    [1, 5, "NFS read returned too much data"],
+    [5, 1, "NFS read returned too much data"],
+    [1, 2, "NFS read count mismatch"],
+    [2, 2, "XDR data not readable"],
+  ] as const)("checks READ count %i and declared length %i before copying", async (count, length, message) => {
+    const server = fakeServer((_, results) => {
+      results.writeEnum(Nfs3Status.Ok);
+      writePostOpAttr(results);
+      results.writeUint32(count);
+      results.writeBool(false);
+      results.writeUint32(length);
+    });
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+    await expect(nfs.read(nfs.root, 0n, 4)).rejects.toThrow(message);
+  });
+
+  it("checks READ padding after validating the length", async () => {
+    const server = fakeServer((_, results) => {
+      results.writeEnum(Nfs3Status.Ok);
+      writePostOpAttr(results);
+      results.writeUint32(1);
+      results.writeBool(true);
+      results.writeUint32(1);
+      results.writeUint32(1); // Nonzero last padding byte.
+    });
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+    await expect(nfs.read(nfs.root, 0n, 1)).rejects.toThrow("XDR padding must be zero");
+  });
+
   it("rejects a read reply with more data than requested", async () => {
     const server = fakeServer((call, results) => {
       results.writeEnum(Nfs3Status.Ok);
@@ -235,6 +322,37 @@ describe("Nfs3Client", () => {
     expect(server.calls).toHaveLength(3);
   });
 
+  function directoryWithName(bytes: Uint8Array) {
+    const server = fakeServer((_, results) => {
+      results.writeEnum(Nfs3Status.Ok);
+      writePostOpAttr(results);
+      results.writeFixedOpaque(verifier);
+      results.writeBool(true);
+      results.writeUint64(1n);
+      results.writeOpaque(bytes);
+      results.writeUint64(1n);
+      results.writeBool(false);
+      results.writeBool(true);
+    });
+    return new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+  }
+
+  it.each(["", "a/b", "a\0b"])("rejects invalid entry %j", async (name) => {
+    const nfs = directoryWithName(new TextEncoder().encode(name));
+    await expect(nfs.readdir(nfs.root)).rejects.toThrow("NFS name invalid");
+  });
+
+  it("rejects malformed UTF-8 in directory names", async () => {
+    const nfs = directoryWithName(Uint8Array.of(0xff));
+    await expect(nfs.readdir(nfs.root)).rejects.toThrow(TypeError);
+  });
+
+  it("preserves a leading U+FEFF in a directory name", async () => {
+    const name = "\uFEFFmovies";
+    const nfs = directoryWithName(new TextEncoder().encode(name));
+    expect(await nfs.readdir(nfs.root)).toEqual([{ fileid: 1n, name }]);
+  });
+
   it("closes the connection", async () => {
     const { server, nfs } = client();
 
@@ -245,6 +363,40 @@ describe("Nfs3Client", () => {
 });
 
 describe("Nfs3Client.readStream", () => {
+  it("rejects invalid options synchronously, even for empty ranges", () => {
+    const { nfs, server } = client();
+    for (const offset of [-1n, 0x10000000000000000n, 0 as unknown as bigint]) {
+      expect(() => nfs.readStream(nfs.root, { start: offset })).toThrow(RangeError);
+      expect(() => nfs.readStream(nfs.root, { end: offset })).toThrow(RangeError);
+    }
+    for (const chunkSize of [-1, 0, 1.5, 0x100000000, NaN, Infinity]) {
+      expect(() => nfs.readStream(nfs.root, { end: 0n, chunkSize })).toThrow(RangeError);
+    }
+    expect(server.calls).toHaveLength(0);
+  });
+
+  it("accepts maximum offsets, reversed ranges, and the default and boundary chunk sizes", async () => {
+    const server = fakeServer((_, results) => {
+      results.writeEnum(Nfs3Status.Ok);
+      writePostOpAttr(results);
+      results.writeUint32(0);
+      results.writeBool(true);
+      results.writeOpaque(new Uint8Array());
+    });
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+    const max = 0xffffffffffffffffn;
+    expect(await collect(nfs.readStream(nfs.root, { start: max, end: max - 1n }))).toEqual([]);
+    expect(server.calls).toHaveLength(0);
+    for (const options of [{}, { chunkSize: 1 }, { chunkSize: 0xffffffff }]) {
+      await collect(nfs.readStream(Uint8Array.of(2), { start: max, ...options }));
+    }
+    expect(server.calls.map(({ args }) => {
+      readHandle(args);
+      expect(args.readUint64()).toBe(max);
+      return args.readUint32();
+    })).toEqual([256 * 1024, 1, 0xffffffff]);
+  });
+
   it("streams a whole file in chunks", async () => {
     const { server, nfs } = client();
 
@@ -320,5 +472,88 @@ describe("Nfs3Client.readStream", () => {
     await reader.cancel();
 
     expect(server.closed).toBe(true);
+  });
+
+  it.each([Nfs3Status.Ok, Nfs3Status.Access])("ignores late READ status %i and allows reuse", async (status) => {
+    const pending = signal();
+    const release = signal();
+    const server = fakeServer(({ procedure }, results) => {
+      if (procedure === Nfs3Procedure.GetAttr) {
+        results.writeEnum(Nfs3Status.Ok);
+        writeFattr3(results, attributes[0]!);
+        return;
+      }
+      results.writeEnum(status);
+      writePostOpAttr(results);
+      if (status === Nfs3Status.Ok) {
+        results.writeUint32(1);
+        results.writeBool(false);
+        results.writeOpaque(Uint8Array.of(42));
+      }
+    });
+    server.readable = server.readable.pipeThrough(new TransformStream({
+      async transform(chunk, controller) {
+        pending.resolve();
+        await release.promise;
+        controller.enqueue(chunk);
+      },
+    }));
+    const nfs = new Nfs3Client(new RpcClient(server), Uint8Array.of(0));
+    const reader = nfs.readStream(nfs.root).getReader();
+    const read = reader.read();
+    await pending.promise;
+    await reader.cancel();
+    expect(await read).toEqual({ done: true, value: undefined });
+    const next = nfs.getattr(nfs.root);
+    release.resolve();
+    expect(await next).toEqual(attributes[0]);
+    expect(server.calls.map(({ procedure }) => procedure)).toEqual([Nfs3Procedure.Read, Nfs3Procedure.GetAttr]);
+    expect(server.closed).toBe(false);
+  });
+
+  it("closes once when cancellation interrupts an outstanding READ", async () => {
+    const pending = signal();
+    const close = vi.fn();
+    const rpc = new RpcClient({
+      readable: new ReadableStream<Uint8Array>(),
+      writable: new WritableStream<Uint8Array>({ write: pending.resolve }),
+      close,
+    });
+    const nfs = new Nfs3Client(rpc, Uint8Array.of(0));
+    const clientClose = vi.spyOn(nfs, "close");
+    const reader = nfs.readStream(nfs.root, { autoClose: true }).getReader();
+    const read = reader.read();
+    await pending.promise;
+    await reader.cancel();
+    expect(await read).toEqual({ done: true, value: undefined });
+    expect(clientClose).toHaveBeenCalledOnce();
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("preserves READ errors when autoClose fails", async () => {
+    const server = fakeServer((_, results) => results.writeEnum(Nfs3Status.Access));
+    const close = vi.fn(async () => { throw new Error("Close failed"); });
+    const nfs = new Nfs3Client(new RpcClient({ ...server, close }), Uint8Array.of(0));
+    const stream = nfs.readStream(nfs.root, { autoClose: true });
+    await expect(collect(stream)).rejects.toMatchObject({ name: "NfsError", status: Nfs3Status.Access });
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("keeps EOF successful and exposes the cleanup error through explicit close", async () => {
+    const { server, nfs } = client();
+    const failure = new Error("Close failed");
+    const close = vi.spyOn(server, "close").mockImplementation(() => { throw failure; });
+    const clientClose = vi.spyOn(nfs, "close");
+    expect(await collect(nfs.readStream(Uint8Array.of(2), { autoClose: true }))).toEqual(Array.from(content));
+    expect(clientClose).toHaveBeenCalledOnce();
+    await expect(nfs.close()).rejects.toBe(failure);
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it("reports cleanup failure on explicit cancellation", async () => {
+    const { server, nfs } = client();
+    const close = vi.spyOn(server, "close").mockImplementation(() => { throw new Error("Close failed"); });
+    await expect(nfs.readStream(nfs.root, { autoClose: true }).cancel()).rejects.toThrow("Close failed");
+    expect(close).toHaveBeenCalledOnce();
   });
 });

@@ -41,7 +41,8 @@ Both clients use TCP and accept the same connection options. Neither switches ve
 ### Connecting
 
 Pass the server `host`, the exported directory `path`, and a `connect` function.
-It receives a `host:port` address and returns a socket with `readable` and `writable` Web streams.
+The export path cannot contain NUL. The `connect` function receives a `host:port` address and returns
+a socket with `readable` and `writable` Web streams.
 On Workers, pass `connect` from `cloudflare:sockets` directly.
 The default credential is `AUTH_NONE`. Use `authSys({ uid, gid })` for exports that require `AUTH_SYS`.
 
@@ -54,8 +55,15 @@ connect: (address) => env.NFS.connect(address),
 
 The mount daemon port is looked up through the portmapper on port 111.
 Pass `mountPort` to skip that lookup, and `nfsPort` if NFS is not on 2049.
-Set `timeout` in milliseconds per connection attempt or RPC call.
-The client waits indefinitely by default.
+Set `timeout` to a whole number of milliseconds from 1 through 2,147,483,647 per connection attempt or RPC call.
+Omit it to wait indefinitely.
+
+Calling `close()` rejects outstanding, queued, and future calls. Repeated calls share the same cleanup result.
+Reconnect after a transport failure, timeout, or mismatched RPC transaction ID.
+Ordinary RPC and NFS status errors leave the connection usable.
+
+Both clients decode directory names as UTF-8 and preserve leading U+FEFF characters, `.`, and `..`.
+They reject empty names and names containing a slash or NUL.
 
 For provider-specific instructions, see the [GCP Filestore setup guide](docs/setup/gcp-filestore.md).
 
@@ -68,8 +76,14 @@ To stream a byte range, pass `start` and an exclusive `end` in bytes.
 nfs.readStream(handle, { start: 1000n, end: 2000n });
 ```
 
-Each client holds one TCP connection. Set `autoClose: true` to close it when the stream ends, fails, or is cancelled.
-Otherwise, call `close()` when you are done.
+`readStream()` throws a `RangeError` immediately for invalid offsets or chunk sizes.
+Valid ranges with `end <= start` produce an empty stream without issuing a READ.
+
+Each client holds one TCP connection. By default, cancelling a stream lets the outstanding READ finish
+and discards its result so you can reuse the client. Call `close()` when you are done.
+Set `autoClose: true` to close the connection when the stream ends, fails, or is cancelled.
+A failed automatic close leaves the stream's bytes or original READ error intact.
+Explicit `close()` or cancellation with `autoClose` can report a cleanup failure.
 
 ## Using NFSv3
 
@@ -96,7 +110,7 @@ export default {
         headers: { "content-length": String(attributes.size) },
       });
     } catch (error) {
-      await nfs.close();
+      await nfs.close().catch(() => {});
       throw error;
     }
   },
@@ -104,7 +118,8 @@ export default {
 ```
 
 - NFSv3 sizes and offsets are unsigned 64-bit values.
-- `readStream` defaults to 256 KiB per read.
+- `readStream` defaults to 256 KiB per read. `chunkSize` must be an integer from 1 through 4,294,967,295 bytes.
+  Choose a size that leaves room for reply headers within `maxRecordSize` (2 MiB by default).
 - `lookup` and `read` may omit `Fattr3` attributes. `lookupPath` always returns them. Timestamps use `seconds` and `nseconds` (nanoseconds).
 - For NFSv3 errors, compare `NfsError.status` with `Nfs3Status`.
 
@@ -133,7 +148,7 @@ export default {
         headers: { "content-length": String(attributes.size) },
       });
     } catch (error) {
-      await nfs.close();
+      await nfs.close().catch(() => {});
       throw error;
     }
   },

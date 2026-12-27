@@ -3,9 +3,16 @@
 // high bit marks the last fragment and whose low 31 bits hold its length.
 const LAST_FRAGMENT = 0x80000000;
 const MAX_FRAGMENT_LENGTH = 0x7fffffff;
+const MAX_EMPTY_FRAGMENTS = 1024;
 
 // Large enough for a 1 MiB NFS READ reply plus headers.
 export const DEFAULT_MAX_RECORD_SIZE = 2 * 1024 * 1024;
+
+export function checkMaxRecordSize(size: number): void {
+  if (!Number.isSafeInteger(size) || size <= 0) {
+    throw new RangeError("RPC max record size invalid");
+  }
+}
 
 /**
  * Frames a message as a single-fragment record.
@@ -40,17 +47,14 @@ export class RecordReader {
     private readonly reader: ReadableStreamDefaultReader<Uint8Array>,
     private readonly maxRecordSize = DEFAULT_MAX_RECORD_SIZE,
   ) {
-    // NaN would silently disable the limit.
-    if (!Number.isSafeInteger(maxRecordSize) || maxRecordSize <= 0) {
-      throw new RangeError("RPC max record size invalid");
-    }
+    checkMaxRecordSize(maxRecordSize);
   }
 
   /**
    * Reads the next complete record.
    *
    * @returns The record payload without fragment headers.
-   * @throws RangeError if the record exceeds the maximum size.
+   * @throws RangeError if the record exceeds the size or consecutive empty fragment limit.
    * @throws Error if the stream ends before the record is complete.
    */
   async read(): Promise<Uint8Array> {
@@ -58,6 +62,7 @@ export class RecordReader {
     const view = new DataView(header.buffer);
     let record = new Uint8Array(0);
     let size = 0;
+    let emptyFragments = 0;
     let last = false;
 
     while (!last) {
@@ -65,6 +70,15 @@ export class RecordReader {
       const value = view.getUint32(0);
       const length = value & MAX_FRAGMENT_LENGTH;
       last = value >= LAST_FRAGMENT;
+
+      // Empty fragments consume no part of the record size budget.
+      if (length === 0 && !last) {
+        if (++emptyFragments > MAX_EMPTY_FRAGMENTS) {
+          throw new RangeError("RPC too many empty fragments");
+        }
+        continue;
+      }
+      emptyFragments = 0;
 
       if (size + length > this.maxRecordSize) {
         throw new RangeError("RPC record too large");

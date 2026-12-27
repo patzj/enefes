@@ -1,3 +1,5 @@
+import type { XdrReader } from "../xdr/reader.js";
+
 export const NFS_PROGRAM = 100003;
 
 export type DirEntry = {
@@ -15,6 +17,37 @@ export type ReadStreamOptions = {
   /** Closes the client when the stream ends, fails, or is cancelled. */
   autoClose?: boolean;
 };
+
+export function checkName(name: string): void {
+  if (name === "" || name.includes("/") || name.includes("\0")) {
+    throw new RangeError("NFS name invalid");
+  }
+}
+
+// A leading U+FEFF is part of the filename.
+const nameDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+export function readName(reader: XdrReader, maxLength?: number): string {
+  const length = reader.readUint32();
+  if (maxLength !== undefined && length > maxLength) {
+    throw new RangeError("NFS name too long");
+  }
+
+  const name = nameDecoder.decode(reader.readFixedOpaque(length));
+  checkName(name);
+  return name;
+}
+
+export function readData(reader: XdrReader, requested: number, count?: number): Uint8Array {
+  const length = reader.readUint32();
+  if (length > requested || (count !== undefined && count > requested)) {
+    throw new RangeError("NFS read returned too much data");
+  }
+  if (count !== undefined && count !== length) {
+    throw new RangeError("NFS read count mismatch");
+  }
+  return reader.readFixedOpaque(length);
+}
 
 export function pathComponents(path: string): string[] {
   const names = path.split("/").filter((name) => name !== "" && name !== ".");
@@ -39,10 +72,15 @@ export function streamFile(
 ): ReadableStream<Uint8Array> {
   const { end, chunkSize = defaultChunkSize, autoClose = false } = options;
   let offset = options.start ?? 0n;
-  const finish = async () => {
-    if (autoClose) {
-      await client.close();
+  let cancelled = false;
+  let closing: Promise<void> | undefined;
+  const finish = () => {
+    if (autoClose && !closing) {
+      closing = client.close();
+      // Keep EOF or the READ error intact. Explicit cancellation still awaits close.
+      closing.catch(() => {});
     }
+    return closing;
   };
 
   return new ReadableStream<Uint8Array>({
@@ -52,7 +90,7 @@ export function streamFile(
 
         if (remaining !== undefined && remaining <= 0n) {
           controller.close();
-          await finish();
+          finish();
           return;
         }
 
@@ -60,6 +98,9 @@ export function streamFile(
           ? chunkSize
           : Number(remaining);
         const result = await client.read(handle, offset, count);
+        if (cancelled) {
+          return;
+        }
 
         // Without progress or EOF the stream would loop forever.
         if (result.data.length === 0 && !result.eof) {
@@ -74,13 +115,19 @@ export function streamFile(
 
         if (result.eof || offset === end) {
           controller.close();
-          await finish();
+          finish();
         }
       } catch (error) {
-        await finish();
+        if (cancelled) {
+          return;
+        }
+        finish();
         throw error;
       }
     },
-    cancel: finish,
+    cancel() {
+      cancelled = true;
+      return finish();
+    },
   });
 }

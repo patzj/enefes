@@ -1,8 +1,11 @@
 import type { RpcClient } from "../../rpc/client.js";
 import {
+  checkName,
   type DirEntry,
   NFS_PROGRAM,
   pathComponents,
+  readData,
+  readName,
   type ReadStreamOptions,
   streamFile,
 } from "../common.js";
@@ -52,9 +55,7 @@ export class Nfs2Client {
 
   /** Looks up a single name of up to 255 UTF-8 bytes. */
   async lookup(directory: Uint8Array, name: string): Promise<Nfs2LookupResult> {
-    if (name === "" || name.includes("/") || name.includes("\0")) {
-      throw new RangeError("NFS name invalid");
-    }
+    checkName(name);
 
     const bytes = new TextEncoder().encode(name);
     if (bytes.length > NFS2_MAXNAMLEN) {
@@ -97,11 +98,7 @@ export class Nfs2Client {
     });
     readStatus(reader);
     const attributes = readFattr2(reader);
-    const data = reader.readOpaque();
-
-    if (data.length > count) {
-      throw new RangeError("NFS read returned too much data");
-    }
+    const data = readData(reader, count);
 
     // NFSv2 has no EOF flag. A short read alone need not end the stream.
     const eof = offset + BigInt(data.length) >= attributes.size;
@@ -126,11 +123,7 @@ export class Nfs2Client {
 
       while (reader.readBool()) {
         const fileid = BigInt(reader.readUint32());
-        const bytes = reader.readOpaque();
-        if (bytes.length > NFS2_MAXNAMLEN) {
-          throw new RangeError("NFS name too long");
-        }
-        const name = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+        const name = readName(reader, NFS2_MAXNAMLEN);
         cookie = reader.readUint32();
         entries.push({ fileid, name });
       }

@@ -26,6 +26,9 @@ export class MountError extends Error {
 }
 
 export function writePath(writer: XdrWriter, path: string): void {
+  if (path.includes("\0")) {
+    throw new RangeError("MOUNT path invalid");
+  }
   const bytes = new TextEncoder().encode(path);
 
   if (bytes.length > MAX_PATH_LENGTH) {

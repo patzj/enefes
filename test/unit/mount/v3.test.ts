@@ -30,14 +30,30 @@ describe("mount", () => {
     expect(error).toHaveProperty("message", "MOUNT failed: Access");
   });
 
-  it("rejects a handle over 64 bytes", async () => {
+  it("accepts a 64-byte handle", async () => {
+    const handle = new Uint8Array(64).fill(1);
     const server = fakeServer((call, results) => {
       results.writeEnum(MountStatus.Ok);
-      results.writeOpaque(new Uint8Array(65));
+      results.writeOpaque(handle);
       results.writeArray([], () => {});
     });
+    expect(await mount(new RpcClient(server), "/srv")).toEqual({ handle, authFlavors: [] });
+  });
 
+  it("rejects an oversized handle before reading its bytes", async () => {
+    const server = fakeServer((_, results) => {
+      results.writeEnum(MountStatus.Ok);
+      results.writeUint32(65);
+    });
     await expect(mount(new RpcClient(server), "/srv")).rejects.toThrow("NFS file handle too long");
+  });
+
+  it("rejects NUL in mount and unmount paths before sending", async () => {
+    const server = fakeServer(() => {});
+    const rpc = new RpcClient(server);
+    await expect(mount(rpc, "/srv\0x")).rejects.toThrow(RangeError);
+    await expect(unmount(rpc, "/srv\0x")).rejects.toThrow(RangeError);
+    expect(server.calls).toHaveLength(0);
   });
 
   it("rejects a path over 1024 bytes before sending", async () => {
