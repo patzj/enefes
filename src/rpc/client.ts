@@ -1,9 +1,9 @@
-import { withTimeout } from "../timeout.js";
+import { checkTimeout, withTimeout } from "../timeout.js";
 import { XdrReader } from "../xdr/reader.js";
 import XdrWriter from "../xdr/writer.js";
-import { RpcAuthFlavor, type RpcOpaqueAuth } from "./auth.js";
+import { checkRpcOpaqueAuth, RpcAuthFlavor, type RpcOpaqueAuth } from "./auth.js";
 import { writeRpcCallMessage } from "./call.js";
-import { frameRecord, RecordReader } from "./record.js";
+import { checkMaxRecordSize, frameRecord, RecordReader } from "./record.js";
 import {
   RpcAcceptStatus,
   type RpcReplyBody,
@@ -24,11 +24,20 @@ export type RpcSocket = {
   close?: () => unknown;
 };
 
+/** Close an adapter after releasing any locks owned by the client. */
+export async function closeSocket(socket: RpcSocket): Promise<void> {
+  if (socket.close) {
+    await socket.close();
+  } else {
+    await Promise.all([socket.readable.cancel(), socket.writable.abort()]);
+  }
+}
+
 export type RpcClientOptions = {
   credential?: RpcOpaqueAuth;
   /** Largest accepted reply in bytes. Defaults to 2 MiB. */
   maxRecordSize?: number;
-  /** Milliseconds to wait for each reply. Waits indefinitely when omitted. */
+  /** Whole milliseconds per call, 1 through 2,147,483,647. No limit by default. */
   timeout?: number;
 };
 
@@ -54,34 +63,49 @@ export class RpcError extends Error {
 }
 
 export class RpcClient {
+  private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
   private readonly records: RecordReader;
   private readonly writer: WritableStreamDefaultWriter<Uint8Array>;
   private readonly credential: RpcOpaqueAuth;
   private readonly timeout: number | undefined;
   private xid: number;
   private queue: Promise<unknown> = Promise.resolve();
-  private broken = false;
+  private shutdown: { error: Error; done: Promise<void> } | undefined;
+  private interrupt: ((error: Error) => void) | undefined;
 
   /**
    * Creates a client that sends calls over a connected socket.
    *
    * @param socket - Connected stream; the client takes its reader and writer.
    * @param options - Credential for every call, maximum reply size, and timeout.
-   * @throws RangeError if maxRecordSize is not a positive safe integer.
+   * @throws RangeError if the record size, timeout, or credential is invalid.
+   * @throws TypeError if the credential body is not a Uint8Array.
    */
   constructor(
     private readonly socket: RpcSocket,
     options: RpcClientOptions = {},
   ) {
-    this.records = new RecordReader(
-      socket.readable.getReader(),
-      options.maxRecordSize,
-    );
-    this.writer = socket.writable.getWriter();
+    const { maxRecordSize } = options;
+    if (maxRecordSize !== undefined) {
+      checkMaxRecordSize(maxRecordSize);
+    }
     this.credential = options.credential ?? AUTH_NONE;
+    checkRpcOpaqueAuth(this.credential);
     this.timeout = options.timeout;
+    if (this.timeout !== undefined) {
+      checkTimeout(this.timeout);
+    }
     // A random start avoids matching stale replies across reconnects.
     this.xid = crypto.getRandomValues(new Uint32Array(1))[0]!;
+
+    this.reader = socket.readable.getReader();
+    try {
+      this.records = new RecordReader(this.reader, maxRecordSize);
+      this.writer = socket.writable.getWriter();
+    } catch (error) {
+      this.reader.releaseLock();
+      throw error;
+    }
   }
 
   /**
@@ -103,6 +127,9 @@ export class RpcClient {
     procedure: number,
     writeArgs: (writer: XdrWriter) => void = () => {},
   ): Promise<XdrReader> {
+    if (this.shutdown) {
+      return Promise.reject(this.shutdown.error);
+    }
     const result = this.queue.then(() =>
       this.send(program, version, procedure, writeArgs),
     );
@@ -110,9 +137,29 @@ export class RpcClient {
     return result;
   }
 
-  /** Closes the underlying socket. */
-  async close(): Promise<void> {
-    await this.socket.close?.();
+  /** Permanently stops calls and closes the underlying socket once. */
+  close(): Promise<void> {
+    return this.stop("RPC connection closed");
+  }
+
+  private stop(message: string): Promise<void> {
+    if (!this.shutdown) {
+      const error = new Error(message);
+      const done = Promise.resolve().then(() => {
+        this.reader.releaseLock();
+        this.writer.releaseLock();
+        return closeSocket(this.socket);
+      });
+      this.shutdown = { error, done };
+      this.interrupt?.(error);
+    }
+    return this.shutdown.done;
+  }
+
+  private checkOpen(): void {
+    if (this.shutdown) {
+      throw this.shutdown.error;
+    }
   }
 
   private async send(
@@ -121,10 +168,7 @@ export class RpcClient {
     procedure: number,
     writeArgs: (writer: XdrWriter) => void,
   ): Promise<XdrReader> {
-    if (this.broken) {
-      throw new Error("RPC connection unusable");
-    }
-
+    this.checkOpen();
     const xid = this.nextXid();
     const writer = new XdrWriter(CALL_BUFFER_SIZE);
 
@@ -139,6 +183,7 @@ export class RpcClient {
       },
     });
     writeArgs(writer);
+    this.checkOpen();
 
     // A failed write or record read can leave the stream mid-record, and a
     // mismatched XID means replies are out of step. Later calls would then
@@ -146,22 +191,34 @@ export class RpcClient {
     // after a timeout would do the same.
     let record: Uint8Array;
     try {
-      const exchange = this.writer
-        .write(frameRecord(writer.bytes()))
-        .then(() => this.records.read());
+      // Releasing a writer does not interrupt an outstanding write. Let close
+      // unblock the queue even when the adapter never settles that write.
+      const interrupted = new Promise<never>((_, reject) => {
+        this.interrupt = reject;
+      });
+      const exchange = Promise.race([
+        interrupted,
+        this.writer.write(frameRecord(writer.bytes())).then(() => {
+          this.checkOpen();
+          return this.records.read();
+        }),
+      ]);
       record = await (this.timeout === undefined
         ? exchange
         : withTimeout(exchange, this.timeout, "RPC call timed out"));
     } catch (error) {
-      this.broken = true;
+      this.stop("RPC connection unusable").catch(() => {});
       throw error;
+    } finally {
+      this.interrupt = undefined;
     }
 
+    this.checkOpen();
     const reader = new XdrReader(record);
     const reply = readRpcReplyMessage(reader);
 
     if (reply.xid !== xid) {
-      this.broken = true;
+      this.stop("RPC connection unusable").catch(() => {});
       throw new RangeError("RPC xid mismatch");
     }
 

@@ -14,6 +14,13 @@ export type FakeCall = {
 /** Writes successful results to the reply, or returns raw reply body bytes. */
 export type FakeHandler = (call: FakeCall, results: XdrWriter) => number[] | void;
 
+/** Coordinate a pending stream operation without relying on timer delays. */
+export function signal() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
+
 /**
  * Creates an in-memory socket answering each framed call with the handler.
  * Replies carry the call's XID and an AUTH_NONE verifier.

@@ -25,11 +25,13 @@ describe("MOUNT v1", () => {
     }
   });
 
-  it("rejects oversized paths before sending", async () => {
+  it("rejects oversized paths and NUL before sending", async () => {
     const server = fakeServer(() => {});
     const rpc = new RpcClient(server);
     await expect(mountV1(rpc, "é".repeat(513))).rejects.toThrow(RangeError);
     await expect(unmountV1(rpc, "x".repeat(1025))).rejects.toThrow(RangeError);
+    await expect(mountV1(rpc, "/srv\0x")).rejects.toThrow(RangeError);
+    await expect(unmountV1(rpc, "/srv\0x")).rejects.toThrow(RangeError);
     expect(server.calls).toHaveLength(0);
   });
 

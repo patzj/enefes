@@ -1,3 +1,4 @@
+import { readHandle } from "../nfs/v3/types.js";
 import type { RpcClient } from "../rpc/client.js";
 import { MOUNT_PROGRAM, MountError, MountStatus, writePath } from "./common.js";
 
@@ -9,7 +10,6 @@ export const MOUNT_V3 = 3;
 
 const MOUNTPROC3_MNT = 1;
 const MOUNTPROC3_UMNT = 3;
-const MAX_FHSIZE3 = 64;
 
 export type MountResult = {
   handle: Uint8Array;
@@ -35,13 +35,7 @@ export async function mount(rpc: RpcClient, path: string): Promise<MountResult> 
     throw new MountError(status);
   }
 
-  const handle = reader.readOpaque();
-
-  if (handle.length > MAX_FHSIZE3) {
-    throw new RangeError("NFS file handle too long");
-  }
-
-  return { handle, authFlavors: reader.readArray(() => reader.readEnum()) };
+  return { handle: readHandle(reader), authFlavors: reader.readArray(() => reader.readEnum()) };
 }
 
 /**

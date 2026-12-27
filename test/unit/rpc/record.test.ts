@@ -67,6 +67,17 @@ describe("RecordReader", () => {
     expect(await reader.read()).toHaveLength(0);
   });
 
+  it("allows 1024 empty non-final fragments per run and resets on payload", async () => {
+    const empty = new Array<number>(4 * 1024).fill(0);
+    const reader = new RecordReader(streamOf(empty, [0, 0, 0, 1, 42], empty, [0x80, 0, 0, 0]));
+    expect(await reader.read()).toEqual(Uint8Array.of(42));
+  });
+
+  it("rejects the 1025th consecutive empty non-final fragment", async () => {
+    const reader = new RecordReader(streamOf(new Array<number>(4 * 1025).fill(0)));
+    await expect(reader.read()).rejects.toThrow("RPC too many empty fragments");
+  });
+
   it("joins many small fragments", async () => {
     const payload = Array.from({ length: 1000 }, (_, index) => index & 0xff);
     const fragments = payload.map((byte, index) => [

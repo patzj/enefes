@@ -62,6 +62,19 @@ export function readRpcOpaqueAuth(reader: XdrReader): RpcOpaqueAuth {
   return { flavor, body: reader.readFixedOpaque(length) };
 }
 
+export function checkRpcOpaqueAuth(auth: RpcOpaqueAuth): void {
+  if (!isSupportedFlavor(auth.flavor)) {
+    throw new RangeError("RPC auth flavor unsupported");
+  }
+
+  if (!(auth.body instanceof Uint8Array)) {
+    throw new TypeError("RPC auth body must be a Uint8Array");
+  }
+  if (auth.body.length > MAX_AUTH_BODY_LENGTH) {
+    throw new RangeError("RPC auth body too large");
+  }
+}
+
 /**
  * Writes an RPC authentication flavor and opaque body.
  *
@@ -75,14 +88,7 @@ export function writeRpcOpaqueAuth(
   writer: XdrWriter,
   auth: RpcOpaqueAuth,
 ): void {
-  if (!isSupportedFlavor(auth.flavor)) {
-    throw new RangeError("RPC auth flavor unsupported");
-  }
-
-  if (auth.body.length > MAX_AUTH_BODY_LENGTH) {
-    throw new RangeError("RPC auth body too large");
-  }
-
+  checkRpcOpaqueAuth(auth);
   writer.writeEnum(auth.flavor);
   writer.writeOpaque(auth.body);
 }

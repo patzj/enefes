@@ -128,6 +128,15 @@ describe("NFSv2 READ", () => {
     await expect(client.read(file, 0n, 1)).rejects.toThrow(RangeError);
   });
 
+  it("rejects an oversized READ length before reading the payload", async () => {
+    const { client } = setup((_, writer) => {
+      writer.writeEnum(0);
+      attributes(writer);
+      writer.writeUint32(2);
+    });
+    await expect(client.read(file, 0n, 1)).rejects.toThrow("NFS read returned too much data");
+  });
+
   it("continues after short reads until the reported file size", async () => {
     const { server, client } = reads(3, [1], [2, 3]);
     const stream = client.readStream(file, { autoClose: true });
@@ -167,6 +176,30 @@ describe("NFSv2 READ", () => {
 });
 
 describe("NFSv2 READDIR", () => {
+  it("preserves a leading U+FEFF in a 255-byte name", async () => {
+    const name = "\uFEFF" + "é".repeat(126);
+    const { client } = setup((_, writer) => {
+      writer.writeEnum(0);
+      writer.writeBool(true);
+      writer.writeUint32(1);
+      writer.writeString(name);
+      writer.writeUint32(1);
+      writer.writeBool(false);
+      writer.writeBool(true);
+    });
+    expect(await client.readdir(root)).toEqual([{ fileid: 1n, name }]);
+  });
+
+  it.each(["", "a/b", "a\0b"])("rejects invalid entry %j", async (name) => {
+    const { client } = setup((_, writer) => {
+      writer.writeEnum(0);
+      writer.writeBool(true);
+      writer.writeUint32(1);
+      writer.writeString(name);
+    });
+    await expect(client.readdir(root)).rejects.toThrow("NFS name invalid");
+  });
+
   it("returns entries in order and echoes the last opaque cookie without a verifier", async () => {
     const cookie = Uint8Array.of(255, 0, 128, 3);
     let first = true;
@@ -227,7 +260,7 @@ describe("NFSv2 READDIR", () => {
       writer.writeEnum(0);
       writer.writeBool(true);
       writer.writeUint32(1);
-      writer.writeString("é".repeat(128));
+      writer.writeUint32(256);
     });
     await expect(client.readdir(root)).rejects.toThrow("NFS name too long");
   });
