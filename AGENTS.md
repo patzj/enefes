@@ -12,6 +12,15 @@
 - **Follow existing patterns.** Prefer consistency unless there is a clear reason to change.
 - **Keep errors concise.** Use short, technical messages and let the error type provide context.
 
+# Review Guidelines
+
+- **Validate network data.** Check protocol invariants, buffer bounds, lengths, offsets, and numeric conversions.
+- **Prevent resource exhaustion.** Watch for unbounded allocations, excessive buffering, and loops without progress.
+- **Protect trust boundaries.** Check for path traversal, unintended network access, and sensitive data exposure.
+- **Manage connection lifecycles.** Check timeouts, cancellation, cleanup, and RPC request/reply matching.
+- **Apply least privilege.** Keep workflow permissions, secret access, and network exposure to a minimum.
+- **Keep findings actionable.** Explain what triggers each new issue, its impact, and how to test for it.
+
 # Agent Instructions
 
 - **Prefer safe local work.** Reading, editing, and running existing checks are allowed.
