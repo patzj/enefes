@@ -216,6 +216,8 @@ export class RpcClient {
       throw error;
     }
 
+    // The client may have closed after the reply arrived.
+    this.checkOpen();
     const reader = new XdrReader(record);
     const reply = readRpcReplyMessage(reader);
 

@@ -195,6 +195,23 @@ describe("RpcClient", () => {
     await client.close();
   });
 
+  it("rejects when closed after the reply arrives but before the call resumes", async () => {
+    const client = new RpcClient(fakeServer(() => {}), { timeout: 1000 });
+    // The timer is cleared exactly in that window.
+    const clear = globalThis.clearTimeout;
+    const spy = vi.spyOn(globalThis, "clearTimeout").mockImplementationOnce((timer) => {
+      clear(timer);
+      void client.close();
+    });
+
+    try {
+      await expect(client.call(1, 1, 0)).rejects.toThrow("RPC connection closed");
+      expect(spy).toHaveBeenCalledOnce();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("closes once when the adapter closes the client again", async () => {
     const server = fakeServer(() => {});
     // Not awaited: the inner close shares the promise this one settles.
