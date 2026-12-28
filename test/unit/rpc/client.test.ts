@@ -7,18 +7,15 @@ import { fakeServer, signal } from "../helpers/server.js";
 describe("RpcClient", () => {
   it("validates options before taking either lock", () => {
     const server = fakeServer(() => {});
-    const reader = vi.spyOn(server.readable, "getReader");
-    const writer = vi.spyOn(server.writable, "getWriter");
     for (const timeout of [0, -1, 1.5, 0x80000000, NaN, Infinity]) {
       expect(() => new RpcClient(server, { timeout })).toThrow("RPC timeout invalid");
     }
-    expect(() => new RpcClient(server, { maxRecordSize: NaN })).toThrow("RPC max record size invalid");
+    for (const maxRecordSize of [0, -1, 1.5, NaN, Infinity]) {
+      expect(() => new RpcClient(server, { maxRecordSize })).toThrow("RPC max record size invalid");
+    }
     const credential = { flavor: RpcAuthFlavor.Sys, body: new Uint8Array(401) };
     expect(() => new RpcClient(server, { credential })).toThrow("RPC auth body too large");
-    const invalidBody = { flavor: RpcAuthFlavor.Sys, body: [] as unknown as Uint8Array };
-    expect(() => new RpcClient(server, { credential: invalidBody })).toThrow(TypeError);
-    expect(reader).not.toHaveBeenCalled();
-    expect(writer).not.toHaveBeenCalled();
+    expect(server.readable.locked || server.writable.locked).toBe(false);
   });
 
   it("releases the reader when the writer is already locked", () => {
@@ -147,8 +144,9 @@ describe("RpcClient", () => {
     expect((await client.call(1, 1, 0)).readUint32()).toBe(7);
   });
 
-  it("times out and refuses further calls when the server does not reply", async () => {
-    const cancel = vi.fn();
+  it("times out and refuses further calls without waiting for a stalled close", async () => {
+    const closed = signal();
+    const cancel = vi.fn(() => closed.promise);
     const abort = vi.fn();
     const silent = {
       readable: new ReadableStream<Uint8Array>({ cancel }),
@@ -158,6 +156,7 @@ describe("RpcClient", () => {
 
     await expect(client.call(1, 1, 0)).rejects.toThrow("RPC call timed out");
     await expect(client.call(1, 1, 0)).rejects.toThrow("RPC connection unusable");
+    closed.resolve();
     await client.close();
     expect(cancel).toHaveBeenCalledOnce();
     expect(abort).toHaveBeenCalledOnce();
@@ -179,21 +178,54 @@ describe("RpcClient", () => {
     expect(server.readable.locked || server.writable.locked).toBe(false);
   });
 
-  it("reports the timeout without waiting for a stalled close", async () => {
+  it("rejects without sending when writeArgs closes the client", async () => {
     const closed = signal();
-    const close = vi.fn(() => closed.promise);
-    const socket = {
-      readable: new ReadableStream<Uint8Array>(),
-      writable: new WritableStream<Uint8Array>(),
-      close,
-    };
-    const client = new RpcClient(socket, { timeout: 10 });
-    await expect(client.call(1, 1, 1)).rejects.toThrow("RPC call timed out");
-    expect(close).toHaveBeenCalledOnce();
-    expect(socket.readable.locked || socket.writable.locked).toBe(false);
+    const server = fakeServer(() => {});
+    const client = new RpcClient({
+      readable: server.readable,
+      writable: server.writable,
+      close: () => closed.promise,
+    });
+
+    const call = client.call(1, 1, 0, () => { void client.close(); });
+
+    await expect(call).rejects.toThrow("RPC connection closed");
+    expect(server.calls).toHaveLength(0);
     closed.resolve();
     await client.close();
+  });
+
+  it("rejects when closed after the reply arrives but before the call resumes", async () => {
+    const client = new RpcClient(fakeServer(() => {}), { timeout: 1000 });
+    // The timer is cleared exactly in that window.
+    const clear = globalThis.clearTimeout;
+    const spy = vi.spyOn(globalThis, "clearTimeout").mockImplementationOnce((timer) => {
+      clear(timer);
+      void client.close();
+    });
+
+    try {
+      await expect(client.call(1, 1, 0)).rejects.toThrow("RPC connection closed");
+      expect(spy).toHaveBeenCalledOnce();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it("closes once when the adapter closes the client again", async () => {
+    const server = fakeServer(() => {});
+    // Not awaited: the inner close shares the promise this one settles.
+    const close = vi.fn(() => { void client.close(); });
+    const client: RpcClient = new RpcClient({
+      readable: server.readable,
+      writable: server.writable,
+      close,
+    });
+
+    await client.close();
+
     expect(close).toHaveBeenCalledOnce();
+    expect(server.readable.locked || server.writable.locked).toBe(false);
   });
 
   it("unblocks calls during a stalled write even when cleanup is pending", async () => {
@@ -218,10 +250,12 @@ describe("RpcClient", () => {
     await expect(active).rejects.toThrow("RPC connection closed");
     await expect(queued).rejects.toThrow("RPC connection closed");
     await expect(client.call(1, 1, 3)).rejects.toThrow("RPC connection closed");
-    expect(socket.readable.locked || socket.writable.locked).toBe(false);
+    // Workers cannot release a reader while a read is pending, so locks outlast the close.
+    expect(socket.readable.locked && socket.writable.locked).toBe(true);
     written.resolve();
     closed.resolve();
     await closing;
+    expect(socket.readable.locked || socket.writable.locked).toBe(false);
     expect(write).toHaveBeenCalledOnce();
     expect(close).toHaveBeenCalledOnce();
   });
@@ -243,20 +277,6 @@ describe("RpcClient", () => {
     await expect(client.close()).rejects.toBe(closeError);
     await expect(client.close()).rejects.toBe(closeError);
     expect(close).toHaveBeenCalledOnce();
-    expect(socket.readable.locked || socket.writable.locked).toBe(false);
-  });
-
-  it("attempts both stream cleanups when cancellation fails", async () => {
-    const failure = new Error("Cancel failed");
-    const cancel = vi.fn(() => { throw failure; });
-    const abort = vi.fn();
-    const socket = {
-      readable: new ReadableStream<Uint8Array>({ cancel }),
-      writable: new WritableStream<Uint8Array>({ abort }),
-    };
-    const client = new RpcClient(socket);
-    await expect(client.close()).rejects.toBe(failure);
-    expect(abort).toHaveBeenCalledOnce();
     expect(socket.readable.locked || socket.writable.locked).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { MOUNT_PROGRAM } from "../mount/common.js";
 import { getPort, PORTMAP_PORT } from "../portmap.js";
 import type { RpcOpaqueAuth } from "../rpc/auth.js";
-import { closeSocket, RpcClient, type RpcClientOptions, type RpcSocket } from "../rpc/client.js";
+import { RpcClient, type RpcClientOptions, type RpcSocket } from "../rpc/client.js";
 import { checkTimeout, withTimeout } from "../timeout.js";
 
 const NFS_PORT = 2049;
@@ -63,7 +63,7 @@ export async function connectExport(
       return new RpcClient(socket, rpcOptions);
     } catch (error) {
       // The adapter may still return a socket after the timeout.
-      pending.then(closeSocket).catch(() => {});
+      pending.then((socket) => new RpcClient(socket).close()).catch(() => {});
       throw error;
     }
   };

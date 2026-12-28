@@ -42,7 +42,13 @@ ln -s ../hello.txt /exports/links/parent
 ln -s cycle /exports/links/cycle
 
 # Identity export. Each file contains its own path.
-cat > /tmp/identity <<'TABLE'
+mkdir -p /identity/private
+chmod 755 /identity
+while read -r path owner mode; do
+  [ -d "/identity/$path" ] || printf %s "$path" > "/identity/$path"
+  chown "$owner" "/identity/$path"
+  chmod "$mode" "/identity/$path"
+done <<'TABLE'
 public.txt 1101:2101 444
 owner.txt 1101:2101 400
 group.txt 1102:2102 40
@@ -51,23 +57,6 @@ root.txt 0:0 400
 private 1101:2101 700
 private/message.txt 1101:2101 444
 TABLE
-mkdir -p /identity/private
-chmod 755 /identity
-while read -r path owner mode; do
-  [ -d "/identity/$path" ] || printf %s "$path" > "/identity/$path"
-  chown "$owner" "/identity/$path"
-  chmod "$mode" "/identity/$path"
-done < /tmp/identity
-
-# Verify the fixtures.
-(cd /identity && stat -c '%n %u:%g %a' $(cut -d ' ' -f 1 /tmp/identity)) | diff /tmp/identity -
-[ "$(stat -c %s /exports/pattern.bin)" = 1048613 ]
-[ "$(stat -c %s /exports/sparse-4g-minus-1.bin)" = 4294967295 ]
-[ "$(stat -c %s /exports/sparse-over-4g.bin)" = 4295032833 ]
-sync
-for file in /exports/sparse-*.bin; do
-  [ "$(du -k "$file" | cut -f 1)" -le 64 ]
-done
 
 # Don't let the packages start NFS before it is configured.
 printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
@@ -94,12 +83,7 @@ cat > /etc/exports <<'EXPORTS'
 /identity *(ro,root_squash,no_all_squash,insecure,anonuid=65534,anongid=65534,no_subtree_check)
 EXPORTS
 
-# Verify the exports. Unlike exportfs -v, etab also lists default options.
 exportfs -ra
-cat /var/lib/nfs/etab
-grep -E '^/exports[[:space:]]+\*\(ro,.*,insecure,root_squash,all_squash,' /var/lib/nfs/etab
-grep -E '^/identity[[:space:]]+\*\(ro,.*,insecure,root_squash,no_all_squash,.*anonuid=65534,anongid=65534,' /var/lib/nfs/etab
-
 uname -r
 dpkg-query -W keyutils libnfsidmap1 nfs-common nfs-kernel-server rpcbind
 

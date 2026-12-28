@@ -94,10 +94,6 @@ describe("RecordReader", () => {
     expect(Array.from(await reader.read())).toEqual([1, 2, 3, 4]);
   });
 
-  it.each([0, -1, 1.5, NaN, Infinity])("rejects the maximum record size %s", (max) => {
-    expect(() => new RecordReader(streamOf(), max)).toThrow("RPC max record size invalid");
-  });
-
   it("rejects records larger than the limit before reading them", async () => {
     const reader = new RecordReader(streamOf([0, 0, 0, 3], [1, 2, 3], [0x80, 0, 0, 2]), 4);
 
