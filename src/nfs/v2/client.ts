@@ -21,11 +21,13 @@ import {
   writeHandle,
 } from "./types.js";
 
+/** @experimental */
 export type Nfs2LookupResult = {
   handle: Uint8Array;
   attributes: Fattr2;
 };
 
+/** @experimental */
 export type Nfs2ReadResult = {
   data: Uint8Array;
   eof: boolean;
@@ -38,6 +40,7 @@ function checkOffset(offset: bigint): void {
   }
 }
 
+/** @experimental */
 export class Nfs2Client {
   constructor(
     readonly rpc: RpcClient,

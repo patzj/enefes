@@ -6,11 +6,16 @@ export const MOUNT_V1 = 1;
 const MOUNTPROC_MNT = 1;
 const MOUNTPROC_UMNT = 3;
 
+/** @experimental */
 export type MountV1Result = {
   handle: Uint8Array;
 };
 
-/** Mounts an export and returns its fixed-size NFSv2 root handle. */
+/**
+ * Mounts an export and returns its fixed-size NFSv2 root handle.
+ *
+ * @experimental
+ */
 export async function mountV1(rpc: RpcClient, path: string): Promise<MountV1Result> {
   const reader = await rpc.call(MOUNT_PROGRAM, MOUNT_V1, MOUNTPROC_MNT, (writer) =>
     writePath(writer, path),
@@ -24,7 +29,11 @@ export async function mountV1(rpc: RpcClient, path: string): Promise<MountV1Resu
   return { handle: readHandle(reader) };
 }
 
-/** Tells the mount daemon an NFSv2 export is no longer in use. */
+/**
+ * Tells the mount daemon an NFSv2 export is no longer in use.
+ *
+ * @experimental
+ */
 export async function unmountV1(rpc: RpcClient, path: string): Promise<void> {
   await rpc.call(MOUNT_PROGRAM, MOUNT_V1, MOUNTPROC_UMNT, (writer) =>
     writePath(writer, path),
