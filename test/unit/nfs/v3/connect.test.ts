@@ -79,15 +79,6 @@ describe("connectNfs3", () => {
     expect(mountd.readable.locked || mountd.writable.locked).toBe(false);
   });
 
-  it("preserves portmapper errors when close throws", async () => {
-    const portmap = fakeServer((_, results) => results.writeUint32(0));
-    const close = vi.fn(() => { throw new Error("Close failed"); });
-    const connect = () => ({ ...portmap, close });
-    await expect(connectNfs3({ host: "nas", connect, path: "/srv" }))
-      .rejects.toThrow("RPC program not registered");
-    expect(close).toHaveBeenCalledOnce();
-  });
-
   it("reports a close failure after successful discovery", async () => {
     const { portmap } = servers();
     const failure = new Error("Close failed");

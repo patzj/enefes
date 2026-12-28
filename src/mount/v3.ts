@@ -23,7 +23,7 @@ export type MountResult = {
  * @param path - Exported directory path on the server.
  * @returns The root file handle and the auth flavors the export accepts.
  * @throws MountError if the server refuses the mount.
- * @throws RangeError if the path or handle is too long.
+ * @throws RangeError if the path contains NUL, or the path or handle is too long.
  */
 export async function mount(rpc: RpcClient, path: string): Promise<MountResult> {
   const reader = await rpc.call(MOUNT_PROGRAM, MOUNT_V3, MOUNTPROC3_MNT, (writer) =>
@@ -43,7 +43,7 @@ export async function mount(rpc: RpcClient, path: string): Promise<MountResult> 
  *
  * @param rpc - Client connected to the mount daemon.
  * @param path - Exported directory path on the server.
- * @throws RangeError if the path is too long.
+ * @throws RangeError if the path contains NUL or is too long.
  */
 export async function unmount(rpc: RpcClient, path: string): Promise<void> {
   await rpc.call(MOUNT_PROGRAM, MOUNT_V3, MOUNTPROC3_UMNT, (writer) =>

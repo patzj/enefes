@@ -27,9 +27,10 @@ export function checkName(name: string): void {
 // A leading U+FEFF is part of the filename.
 const nameDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 
-export function readName(reader: XdrReader, maxLength?: number): string {
+export function readName(reader: XdrReader, maxLength = Infinity): string {
   const length = reader.readUint32();
-  if (maxLength !== undefined && length > maxLength) {
+
+  if (length > maxLength) {
     throw new RangeError("NFS name too long");
   }
 
@@ -38,14 +39,13 @@ export function readName(reader: XdrReader, maxLength?: number): string {
   return name;
 }
 
-export function readData(reader: XdrReader, requested: number, count?: number): Uint8Array {
+export function readData(reader: XdrReader, requested: number): Uint8Array {
   const length = reader.readUint32();
-  if (length > requested || (count !== undefined && count > requested)) {
+
+  if (length > requested) {
     throw new RangeError("NFS read returned too much data");
   }
-  if (count !== undefined && count !== length) {
-    throw new RangeError("NFS read count mismatch");
-  }
+
   return reader.readFixedOpaque(length);
 }
 
@@ -73,14 +73,12 @@ export function streamFile(
   const { end, chunkSize = defaultChunkSize, autoClose = false } = options;
   let offset = options.start ?? 0n;
   let cancelled = false;
-  let closing: Promise<void> | undefined;
+
+  // A failed close must not replace the data or the READ error.
   const finish = () => {
-    if (autoClose && !closing) {
-      closing = client.close();
-      // Keep EOF or the READ error intact. Explicit cancellation still awaits close.
-      closing.catch(() => {});
+    if (autoClose) {
+      client.close().catch(() => {});
     }
-    return closing;
   };
 
   return new ReadableStream<Uint8Array>({
@@ -98,6 +96,7 @@ export function streamFile(
           ? chunkSize
           : Number(remaining);
         const result = await client.read(handle, offset, count);
+
         if (cancelled) {
           return;
         }
@@ -118,16 +117,16 @@ export function streamFile(
           finish();
         }
       } catch (error) {
-        if (cancelled) {
-          return;
-        }
         finish();
         throw error;
       }
     },
-    cancel() {
+    cancel: async () => {
       cancelled = true;
-      return finish();
+
+      if (autoClose) {
+        await client.close();
+      }
     },
   });
 }

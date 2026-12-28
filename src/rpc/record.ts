@@ -8,12 +8,6 @@ const MAX_EMPTY_FRAGMENTS = 1024;
 // Large enough for a 1 MiB NFS READ reply plus headers.
 export const DEFAULT_MAX_RECORD_SIZE = 2 * 1024 * 1024;
 
-export function checkMaxRecordSize(size: number): void {
-  if (!Number.isSafeInteger(size) || size <= 0) {
-    throw new RangeError("RPC max record size invalid");
-  }
-}
-
 /**
  * Frames a message as a single-fragment record.
  *
@@ -41,14 +35,11 @@ export class RecordReader {
    *
    * @param reader - Stream reader yielding arbitrary chunk boundaries.
    * @param maxRecordSize - Largest accepted record, guarding memory use.
-   * @throws RangeError if maxRecordSize is not a positive safe integer.
    */
   constructor(
     private readonly reader: ReadableStreamDefaultReader<Uint8Array>,
     private readonly maxRecordSize = DEFAULT_MAX_RECORD_SIZE,
-  ) {
-    checkMaxRecordSize(maxRecordSize);
-  }
+  ) {}
 
   /**
    * Reads the next complete record.

@@ -67,9 +67,6 @@ export function checkRpcOpaqueAuth(auth: RpcOpaqueAuth): void {
     throw new RangeError("RPC auth flavor unsupported");
   }
 
-  if (!(auth.body instanceof Uint8Array)) {
-    throw new TypeError("RPC auth body must be a Uint8Array");
-  }
   if (auth.body.length > MAX_AUTH_BODY_LENGTH) {
     throw new RangeError("RPC auth body too large");
   }

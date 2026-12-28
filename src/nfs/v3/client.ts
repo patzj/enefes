@@ -44,6 +44,12 @@ export type ReadResult = {
   attributes: Fattr3 | undefined;
 };
 
+function checkOffset(offset: bigint): void {
+  if (typeof offset !== "bigint" || offset < 0n || offset > 0xffffffffffffffffn) {
+    throw new RangeError("NFS offset out of range");
+  }
+}
+
 export class Nfs3Client {
   /**
    * Creates a client for an NFSv3 server.
@@ -126,7 +132,7 @@ export class Nfs3Client {
    * @param count - Maximum bytes to read; servers may return fewer.
    * @returns The bytes read and whether the end of file was reached.
    * @throws NfsError if the server reports a failure.
-   * @throws RangeError if the reply count exceeds the request or differs from the data length.
+   * @throws RangeError if the server returns more than requested or a mismatched count.
    */
   async read(handle: Uint8Array, offset: bigint, count: number): Promise<ReadResult> {
     const reader = await this.rpc.call(NFS_PROGRAM, NFS_V3, Nfs3Procedure.Read, (writer) => {
@@ -138,7 +144,11 @@ export class Nfs3Client {
     const attributes = readPostOpAttr(reader);
     const returned = reader.readUint32();
     const eof = reader.readBool();
-    const data = readData(reader, count, returned);
+    const data = readData(reader, count);
+
+    if (data.length !== returned) {
+      throw new RangeError("NFS read count mismatch");
+    }
 
     return { data, eof, attributes };
   }
@@ -150,6 +160,7 @@ export class Nfs3Client {
    * @param directory - Directory file handle.
    * @returns The entries in server order.
    * @throws NfsError if the server reports a failure.
+   * @throws RangeError if an entry name is empty or contains a slash or NUL.
    * @throws Error if a page repeats an earlier cookie without reaching the end.
    */
   async readdir(directory: Uint8Array): Promise<DirEntry[]> {
@@ -200,12 +211,13 @@ export class Nfs3Client {
    * @throws RangeError if an offset or the chunk size is out of range.
    */
   readStream(handle: Uint8Array, options: ReadStreamOptions = {}): ReadableStream<Uint8Array> {
-    for (const offset of [options.start, options.end]) {
-      if (offset !== undefined && (typeof offset !== "bigint" || offset < 0n || offset > 0xffffffffffffffffn)) {
-        throw new RangeError("NFS offset out of range");
-      }
+    const { start, end, chunkSize = DEFAULT_CHUNK_SIZE } = options;
+    if (start !== undefined) {
+      checkOffset(start);
     }
-    const { chunkSize = DEFAULT_CHUNK_SIZE } = options;
+    if (end !== undefined) {
+      checkOffset(end);
+    }
     if (!Number.isInteger(chunkSize) || chunkSize < 1 || chunkSize > 0xffffffff) {
       throw new RangeError("NFS chunk size out of range");
     }
