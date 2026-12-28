@@ -178,6 +178,39 @@ describe("RpcClient", () => {
     expect(server.readable.locked || server.writable.locked).toBe(false);
   });
 
+  it("rejects without sending when writeArgs closes the client", async () => {
+    const closed = signal();
+    const server = fakeServer(() => {});
+    const client = new RpcClient({
+      readable: server.readable,
+      writable: server.writable,
+      close: () => closed.promise,
+    });
+
+    const call = client.call(1, 1, 0, () => { void client.close(); });
+
+    await expect(call).rejects.toThrow("RPC connection closed");
+    expect(server.calls).toHaveLength(0);
+    closed.resolve();
+    await client.close();
+  });
+
+  it("closes once when the adapter closes the client again", async () => {
+    const server = fakeServer(() => {});
+    // Not awaited: the inner close shares the promise this one settles.
+    const close = vi.fn(() => { void client.close(); });
+    const client: RpcClient = new RpcClient({
+      readable: server.readable,
+      writable: server.writable,
+      close,
+    });
+
+    await client.close();
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(server.readable.locked || server.writable.locked).toBe(false);
+  });
+
   it("unblocks calls during a stalled write even when cleanup is pending", async () => {
     const started = signal();
     const written = signal();

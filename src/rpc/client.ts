@@ -141,10 +141,18 @@ export class RpcClient {
     if (!this.stopped) {
       const error = new Error(message);
       this.interrupt(error);
-      this.stopped = { error, done: this.closeSocket() };
+      // Deferred so an adapter that calls close() again finds the client stopped.
+      const done = Promise.resolve().then(() => this.closeSocket());
+      this.stopped = { error, done };
     }
 
     return this.stopped.done;
+  }
+
+  private checkOpen(): void {
+    if (this.stopped) {
+      throw this.stopped.error;
+    }
   }
 
   private async closeSocket(): Promise<void> {
@@ -167,9 +175,7 @@ export class RpcClient {
     procedure: number,
     writeArgs: (writer: XdrWriter) => void,
   ): Promise<XdrReader> {
-    if (this.stopped) {
-      throw this.stopped.error;
-    }
+    this.checkOpen();
 
     const xid = this.nextXid();
     const writer = new XdrWriter(CALL_BUFFER_SIZE);
@@ -185,6 +191,8 @@ export class RpcClient {
       },
     });
     writeArgs(writer);
+    // writeArgs may have closed the client.
+    this.checkOpen();
 
     // A failed write or record read can leave the stream mid-record, and a
     // mismatched XID means replies are out of step. Later calls would then
