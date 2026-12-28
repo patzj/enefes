@@ -196,25 +196,13 @@ npm run nfs:up
 npm run test:integration
 ```
 
-The server has two read-only exports:
+`/exports` maps every caller to the anonymous user, and `/identity` keeps caller
+IDs to test permissions. Fixtures come from `test/integration/fixtures` and
+`test/integration/server/user-data`. After changing either, run `npm run nfs:up` again.
 
-- `/exports` maps every caller to the anonymous user. It holds the files in
-  `test/integration/fixtures`, plus a 2,048-file directory, symlinks, a pattern
-  file, and sparse files around 4 GiB.
-- `/identity` keeps the caller's uid and groups, except root, to test file permissions.
-
-`test/integration/server/user-data` generates everything except the checked-in
-fixtures inside the guest. It checks the files and exports before starting NFS,
-so a failed check leaves the server unhealthy.
-
-Leave the server running between test runs. If you change anything in
-`test/integration/fixtures` or `test/integration/server`, run `npm run nfs:up`
-again. For a clean boot, run `npm run nfs:down` and then `npm run nfs:up`.
-When you're done, stop the server with `npm run nfs:down`.
-
-If the server fails to start, check the logs with
-`docker compose -f test/integration/compose.yml logs nfs`. They also list the
-guest's kernel and NFS package versions.
+Stop the server with `npm run nfs:down`. Starting it again gives a clean boot.
+For startup errors and guest package versions, run
+`docker compose -f test/integration/compose.yml logs nfs`.
 
 ## License
 

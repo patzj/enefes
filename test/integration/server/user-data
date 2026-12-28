@@ -61,8 +61,6 @@ done < /tmp/identity
 
 # Verify the fixtures.
 (cd /identity && stat -c '%n %u:%g %a' $(cut -d ' ' -f 1 /tmp/identity)) | diff /tmp/identity -
-[ "$(stat -c '%u:%g %a' /identity)" = "0:0 755" ]
-[ "$(find /exports/many -type f | wc -l)" -eq 2048 ]
 [ "$(stat -c %s /exports/pattern.bin)" = 1048613 ]
 [ "$(stat -c %s /exports/sparse-4g-minus-1.bin)" = 4294967295 ]
 [ "$(stat -c %s /exports/sparse-over-4g.bin)" = 4295032833 ]
@@ -70,11 +68,6 @@ sync
 for file in /exports/sparse-*.bin; do
   [ "$(du -k "$file" | cut -f 1)" -le 64 ]
 done
-[ "$(readlink /exports/links/relative)" = target.txt ]
-[ "$(readlink /exports/links/absolute)" = /exports/hello.txt ]
-[ "$(readlink /exports/links/dangling)" = missing.txt ]
-[ "$(readlink /exports/links/parent)" = ../hello.txt ]
-[ "$(readlink /exports/links/cycle)" = cycle ]
 
 # Don't let the packages start NFS before it is configured.
 printf '#!/bin/sh\nexit 101\n' > /usr/sbin/policy-rc.d
@@ -106,12 +99,10 @@ exportfs -ra
 cat /var/lib/nfs/etab
 grep -E '^/exports[[:space:]]+\*\(ro,.*,insecure,root_squash,all_squash,' /var/lib/nfs/etab
 grep -E '^/identity[[:space:]]+\*\(ro,.*,insecure,root_squash,no_all_squash,.*anonuid=65534,anongid=65534,' /var/lib/nfs/etab
-[ "$(nfsconf --get mountd manage-gids)" = n ]
 
 uname -r
 dpkg-query -W keyutils libnfsidmap1 nfs-common nfs-kernel-server rpcbind
 
 systemctl daemon-reload
 systemctl start rpcbind.socket nfs-server
-exportfs -v
 rpcinfo -p

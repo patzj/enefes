@@ -2,7 +2,8 @@ import { Buffer } from "node:buffer";
 import { buffer, text } from "node:stream/consumers";
 import { describe, expect, it, vi } from "vitest";
 import { authSys } from "../../src/index.ts";
-import { expectAccessDenied, openExport, trackConnect, versions } from "./helpers.mjs";
+import { connect } from "./connect.mjs";
+import { expectAccessDenied, openExport, versions } from "./helpers.mjs";
 
 const GIB = 2n ** 30n;
 const LIMIT = 2n ** 32n;
@@ -81,53 +82,53 @@ describe.each(versions)("$name streaming", (version) => {
     expect(end.eof).toBe(true);
   });
 
-  describe.each([
-    {
-      ending: "completion",
-      path: "public.txt",
-      finish: async (stream) => expect(await text(stream)).toBe("public.txt"),
-    },
-    {
-      ending: "cancellation",
-      path: "public.txt",
-      finish: async (stream) => {
-        const reader = stream.getReader();
-        expect((await reader.read()).done).toBe(false);
-        await reader.cancel();
+  async function openStream(path, autoClose) {
+    let socket;
+    const client = await openExport(version, {
+      path: "/identity",
+      credential: authSys({ uid: 1103, gid: 2103 }),
+      connect(address) {
+        // The last socket opened is the NFS connection.
+        socket = connect(address);
+        socket.close = vi.fn(socket.close);
+        return socket;
       },
-    },
-    {
-      ending: "failure",
-      path: "owner.txt",
-      finish: (stream) => expectAccessDenied(version, text(stream)),
-    },
-  ])("after $ending", ({ path, finish }) => {
-    async function run(autoClose) {
-      const { connect, sockets } = trackConnect();
-      const client = await openExport(version, {
-        path: "/identity",
-        connect,
-        credential: authSys({ uid: 1103, gid: 2103 }),
-      });
-      const { handle } = await client.lookupPath(path);
-      // One byte per READ leaves work outstanding when a stream is cancelled.
-      await finish(client.readStream(handle, { chunkSize: 1, autoClose }));
-      return { client, socket: sockets.at(-1) };
+    });
+    const { handle } = await client.lookupPath(path);
+    // One byte per READ leaves work outstanding when a stream is cancelled.
+    return { client, socket, stream: client.readStream(handle, { chunkSize: 1, autoClose }) };
+  }
+
+  async function expectClosedOnce(client, socket, autoClose) {
+    if (autoClose) {
+      // Only cancellation waits for the close.
+      await expect.poll(() => socket.close.mock.calls.length).toBe(1);
+    } else {
+      await client.getattr(client.root);
+      expect(socket.close).not.toHaveBeenCalled();
     }
+    await client.close();
+    expect(socket.close).toHaveBeenCalledTimes(1);
+  }
 
-    it("closes the socket once with autoClose", async () => {
-      const { client, socket } = await run(true);
-      // The stream does not wait for the close, except on cancellation.
-      await expect.poll(() => socket.closes).toBe(1);
-      await client.close();
-      expect(socket.closes).toBe(1);
-    });
+  it.each([true, false])("closes once after completion with autoClose %s", async (autoClose) => {
+    const { client, socket, stream } = await openStream("public.txt", autoClose);
+    expect(await text(stream)).toBe("public.txt");
+    await expectClosedOnce(client, socket, autoClose);
+  });
 
-    it("keeps the client usable without autoClose", async () => {
-      const { client, socket } = await run(false);
-      expect((await client.getattr(client.root)).type).toBe(version.types.Directory);
-      expect(socket.closes).toBe(0);
-    });
+  it.each([true, false])("closes once after cancellation with autoClose %s", async (autoClose) => {
+    const { client, socket, stream } = await openStream("public.txt", autoClose);
+    const reader = stream.getReader();
+    expect((await reader.read()).done).toBe(false);
+    await reader.cancel();
+    await expectClosedOnce(client, socket, autoClose);
+  });
+
+  it.each([true, false])("closes once after failure with autoClose %s", async (autoClose) => {
+    const { client, socket, stream } = await openStream("owner.txt", autoClose);
+    await expectAccessDenied(version, text(stream));
+    await expectClosedOnce(client, socket, autoClose);
   });
 });
 

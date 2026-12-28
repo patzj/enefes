@@ -58,27 +58,6 @@ export async function openRpc(port, credential) {
   return rpc;
 }
 
-/** Records every socket opened through `connect` and how often it is closed. */
-export function trackConnect() {
-  const sockets = [];
-  return {
-    sockets,
-    connect(address) {
-      const socket = connect(address);
-      const tracked = {
-        ...socket,
-        closes: 0,
-        close() {
-          tracked.closes++;
-          socket.close();
-        },
-      };
-      sockets.push(tracked);
-      return tracked;
-    },
-  };
-}
-
 /** Checks the error class too, since both versions share messages. */
 export async function expectAccessDenied(version, promise) {
   const error = await promise.then(() => undefined, (reason) => reason);
