@@ -1,0 +1,5 @@
+# CI only: Compose fails to start if the host has no /dev/kvm.
+services:
+  nfs:
+    devices:
+      - /dev/kvm
