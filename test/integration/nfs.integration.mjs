@@ -1,30 +1,11 @@
 import { text } from "node:stream/consumers";
 import { TextDecoder } from "node:util";
-import { describe, expect, it, onTestFinished } from "vitest";
-import {
-  authSys, connectNfs2, connectNfs3, FileType, Nfs2FileType,
-  Nfs2Error, NfsError, Nfs2Status, Nfs3Status,
-} from "../../src/index.ts";
-import { connect } from "./connect.mjs";
+import { describe, expect, it } from "vitest";
+import { openExport, versions } from "./helpers.mjs";
 
-describe.each([
-  ["NFSv2", connectNfs2, Nfs2FileType, Nfs2Error, Nfs2Status],
-  ["NFSv3", connectNfs3, FileType, NfsError, Nfs3Status],
-])("%s", (_, connectNfs, types, ErrorType, status) => {
-  async function mount(options = {}) {
-    const client = await connectNfs({
-      host: "127.0.0.1",
-      path: "/exports",
-      connect,
-      nfsPort: 12049,
-      mountPort: 20048,
-      credential: authSys({ uid: 1000, gid: 1000 }),
-      timeout: 5000,
-      ...options,
-    });
-    onTestFinished(() => client.close());
-    return client;
-  }
+describe.each(versions)("$name", (version) => {
+  const { types, ErrorType, status } = version;
+  const mount = (options) => openExport(version, options);
 
   it("mounts with explicit ports", async () => {
     const client = await mount();

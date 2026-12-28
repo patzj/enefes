@@ -196,11 +196,12 @@ npm run nfs:up
 npm run test:integration
 ```
 
-Leave the server running between test runs. If you change files in
-`test/integration/fixtures`, run `npm run nfs:up` again to refresh the read-only
-export. When you're done, stop the server with `npm run nfs:down`.
+`/exports` maps every caller to the anonymous user, and `/identity` keeps caller
+IDs to test permissions. Fixtures come from `test/integration/fixtures` and
+`test/integration/server/user-data`. After changing either, run `npm run nfs:up` again.
 
-If the server fails to start, check the logs with
+Stop the server with `npm run nfs:down`. Starting it again gives a clean boot.
+For startup errors and guest package versions, run
 `docker compose -f test/integration/compose.yml logs nfs`.
 
 ## License
