@@ -14,7 +14,9 @@
 `enefes` is a TypeScript NFS client for modern JavaScript runtimes.
 
 It is built for reading files, such as serving media, from runtimes like Cloudflare Workers.
-It supports NFSv2 and NFSv3. NFSv4 support is planned.
+It supports NFSv3, with experimental support for NFSv2. NFSv4 support is planned.
+
+NFSv2 support, including MOUNT v1, is experimental. It may change, and may be removed in a later 0.x minor release.
 
 ## Status
 
@@ -35,7 +37,7 @@ npm install enefes
 
 ## Usage
 
-Choose [NFSv3](#using-nfsv3) or [NFSv2](#using-nfsv2) to match your server.
+Choose [NFSv3](#using-nfsv3) or [NFSv2](#using-nfsv2) (experimental) to match your server.
 Both clients use TCP and accept the same connection options. Neither switches versions automatically.
 
 ### Connecting
@@ -112,6 +114,8 @@ export default {
 - For NFSv3 errors, compare `NfsError.status` with `Nfs3Status`.
 
 ## Using NFSv2
+
+**Experimental:** NFSv2 support, including MOUNT v1, may change and may be removed in a later 0.x minor release.
 
 Use `connectNfs2` with a server that offers NFSv2 and MOUNT v1 over TCP.
 

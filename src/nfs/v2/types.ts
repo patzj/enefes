@@ -14,6 +14,7 @@ export enum Nfs2Procedure {
   ReadDir = 16,
 }
 
+/** @experimental */
 export enum Nfs2Status {
   Ok = 0,
   Perm = 1,
@@ -35,6 +36,7 @@ export enum Nfs2Status {
   WriteFlush = 99,
 }
 
+/** @experimental */
 export enum Nfs2FileType {
   None = 0,
   Regular = 1,
@@ -47,11 +49,13 @@ export enum Nfs2FileType {
   Fifo = 8,
 }
 
+/** @experimental */
 export type Nfs2Time = {
   seconds: number;
   useconds: number;
 };
 
+/** @experimental */
 export type Fattr2 = {
   type: Nfs2FileType;
   mode: number;
@@ -69,6 +73,7 @@ export type Fattr2 = {
   ctime: Nfs2Time;
 };
 
+/** @experimental */
 export class Nfs2Error extends Error {
   override name = "Nfs2Error";
 
