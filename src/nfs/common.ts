@@ -7,6 +7,14 @@ export type DirEntry = {
   name: string;
 };
 
+// Keeps the decoded listing well within the 128 MB available to a Worker.
+const DEFAULT_READDIR_MAX_BYTES = 4 * 1024 * 1024;
+
+export type ReaddirOptions = {
+  /** Largest accepted listing in READDIR result bytes, across all pages. Defaults to 4 MiB. */
+  maxBytes?: number;
+};
+
 export type ReadStreamOptions = {
   /** First byte to read. Defaults to zero. */
   start?: bigint;
@@ -22,6 +30,16 @@ export function checkName(name: string): void {
   if (name === "" || name.includes("/") || name.includes("\0")) {
     throw new RangeError("NFS name invalid");
   }
+}
+
+export function readdirLimit(options: ReaddirOptions): number {
+  const { maxBytes = DEFAULT_READDIR_MAX_BYTES } = options;
+
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+    throw new RangeError("NFS readdir limit invalid");
+  }
+
+  return maxBytes;
 }
 
 // A leading U+FEFF is part of the filename.

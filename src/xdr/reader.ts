@@ -18,6 +18,11 @@ export class XdrReader {
     );
   }
 
+  /** Number of unread bytes. */
+  get remaining(): number {
+    return this.view.byteLength - this.offset;
+  }
+
   /**
    * Reads an unsigned 32-bit XDR integer.
    *
@@ -219,7 +224,7 @@ export class XdrReader {
    * @throws RangeError if the read would exceed the input bounds.
    */
   private ensureReadable(length: number): void {
-    if (length > this.view.byteLength - this.offset) {
+    if (length > this.remaining) {
       throw new RangeError("XDR data not readable");
     }
   }

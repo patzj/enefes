@@ -396,4 +396,16 @@ describe("XdrReader", () => {
       expect(reader.readUint32()).toBe(0x12345678);
     });
   });
+
+  describe("remaining", () => {
+    it("counts unread bytes within the supplied bounds", () => {
+      const reader = new XdrReader(new Uint8Array(16).subarray(4, 12));
+
+      expect(reader.remaining).toBe(8);
+      reader.readUint32();
+      expect(reader.remaining).toBe(4);
+      reader.readUint32();
+      expect(reader.remaining).toBe(0);
+    });
+  });
 });

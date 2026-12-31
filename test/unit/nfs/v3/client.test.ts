@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Nfs3Client } from "../../../../src/nfs/v3/client.js";
 import { FileType, Nfs3Procedure, Nfs3Status, NfsError, readHandle } from "../../../../src/nfs/v3/types.js";
 import { RpcClient } from "../../../../src/rpc/client.js";
+import type { XdrWriter } from "../../../../src/xdr/writer.js";
 import { fattr, writeFattr3, writePostOpAttr } from "../../helpers/nfs.js";
 import { type FakeHandler, fakeServer, signal } from "../../helpers/server.js";
 
@@ -515,5 +516,68 @@ describe("Nfs3Client.readStream", () => {
     const close = vi.spyOn(server, "close").mockImplementation(() => { throw new Error("Close failed"); });
     await expect(nfs.readStream(nfs.root, { autoClose: true }).cancel()).rejects.toThrow("Close failed");
     expect(close).toHaveBeenCalledOnce();
+  });
+});
+
+describe("NFSv3 READDIR limits", () => {
+  const PAGE_BYTES = 52;
+  const root = Uint8Array.of(0);
+
+  function writeEntry(results: XdrWriter, cookie: number, name: string) {
+    results.writeEnum(Nfs3Status.Ok);
+    writePostOpAttr(results);
+    results.writeFixedOpaque(verifier);
+    results.writeBool(true);
+    results.writeUint64(BigInt(cookie));
+    results.writeString(name);
+    results.writeUint64(BigInt(cookie));
+  }
+
+  /** Serves `last` one-entry pages of PAGE_BYTES each, with unique cookies. */
+  function pagedDirectory(last = Infinity) {
+    let page = 0;
+    return setup((_, results) => {
+      page += 1;
+      writeEntry(results, page, "a");
+      results.writeBool(false);
+      results.writeBool(page === last);
+    });
+  }
+
+  it("stops a listing with endless unique cookies", async () => {
+    const { server, nfs } = pagedDirectory();
+    await expect(nfs.readdir(root, { maxBytes: PAGE_BYTES * 10 })).rejects.toThrow("NFS readdir too large");
+    expect(server.calls).toHaveLength(11);
+  });
+
+  it("limits listings by default", async () => {
+    let cookie = 0;
+    const { server, nfs } = setup((_, results) => {
+      cookie += 1;
+      writeEntry(results, cookie, "a".repeat(512 * 1024));
+      results.writeBool(false);
+      results.writeBool(false);
+    });
+    await expect(nfs.readdir(root)).rejects.toThrow("NFS readdir too large");
+    // Names fill 4 MiB in 8 pages, so their overhead crosses the limit.
+    expect(server.calls).toHaveLength(8);
+  });
+
+  it("accepts a listing of exactly maxBytes", async () => {
+    const { nfs } = pagedDirectory(3);
+    expect(await nfs.readdir(root, { maxBytes: PAGE_BYTES * 3 })).toHaveLength(3);
+  });
+
+  it("rejects a final page that exceeds maxBytes and stays usable", async () => {
+    const { server, nfs } = pagedDirectory(3);
+    await expect(nfs.readdir(root, { maxBytes: PAGE_BYTES * 3 - 1 })).rejects.toThrow(RangeError);
+    expect(server.calls).toHaveLength(3);
+    await expect(nfs.rpc.call(100003, 3, 0)).resolves.toBeDefined();
+  });
+
+  it.each([0, -1, 1.5, NaN, Infinity])("rejects maxBytes %d before sending", async (maxBytes) => {
+    const { server, nfs } = pagedDirectory(1);
+    await expect(nfs.readdir(root, { maxBytes })).rejects.toThrow("NFS readdir limit invalid");
+    expect(server.calls).toHaveLength(0);
   });
 });
