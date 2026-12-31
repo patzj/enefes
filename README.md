@@ -76,6 +76,19 @@ nfs.readStream(handle, { start: 1000n, end: 2000n });
 Each client holds one TCP connection, which stays open for reuse after a stream ends or is cancelled.
 Call `close()` when you are done, or set `autoClose: true` to close it when the stream ends, fails, or is cancelled.
 
+### Listing directories
+
+`readdir` returns the whole listing in memory, for both versions.
+It accepts up to 4 MiB of directory data from the server by default, roughly 100,000 entries with short names.
+Set `maxBytes` to change the limit.
+
+```ts
+const entries = await nfs.readdir(handle, { maxBytes: 1024 * 1024 });
+```
+
+A larger listing fails with a `RangeError` instead of being truncated, and the client stays usable.
+`timeout` applies to each RPC call, not to the whole listing.
+
 ## Using NFSv3
 
 Use `connectNfs3` with a server that offers NFSv3 and MOUNT v3 over TCP.

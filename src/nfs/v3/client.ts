@@ -5,6 +5,8 @@ import {
   NFS_PROGRAM,
   pathComponents,
   readData,
+  readdirLimit,
+  type ReaddirOptions,
   readName,
   type ReadStreamOptions,
   streamFile,
@@ -156,15 +158,19 @@ export class Nfs3Client {
    * The whole listing is held in memory.
    *
    * @param directory - Directory file handle.
+   * @param options - Limit on the size of the listing.
    * @returns The entries in server order.
    * @throws NfsError if the server reports a failure.
-   * @throws RangeError if an entry name is empty or contains a slash or NUL.
+   * @throws RangeError if the listing exceeds `maxBytes`, or an entry name is
+   * empty or contains a slash or NUL.
    * @throws Error if a page repeats an earlier cookie without reaching the end.
    */
-  async readdir(directory: Uint8Array): Promise<DirEntry[]> {
+  async readdir(directory: Uint8Array, options: ReaddirOptions = {}): Promise<DirEntry[]> {
+    const maxBytes = readdirLimit(options);
     const entries: DirEntry[] = [];
     const requested = new Set<bigint>();
     let cookie = 0n;
+    let received = 0;
     let verifier: Uint8Array = new Uint8Array(NFS3_COOKIEVERFSIZE);
 
     // Any repeated cookie, not just the last, would loop forever.
@@ -176,6 +182,13 @@ export class Nfs3Client {
         writer.writeFixedOpaque(verifier);
         writer.writeUint32(READDIR_COUNT);
       });
+
+      // Unique cookies alone would let a server grow the listing forever.
+      received += reader.remaining;
+      if (received > maxBytes) {
+        throw new RangeError("NFS readdir too large");
+      }
+
       readStatus(reader);
       readPostOpAttr(reader);
       verifier = reader.readFixedOpaque(NFS3_COOKIEVERFSIZE);

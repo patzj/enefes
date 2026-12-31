@@ -3,7 +3,7 @@ export { mountV1, unmountV1 } from "./mount/v1.js";
 export type { MountV1Result } from "./mount/v1.js";
 export { mount, unmount } from "./mount/v3.js";
 export type { MountResult } from "./mount/v3.js";
-export type { DirEntry, ReadStreamOptions } from "./nfs/common.js";
+export type { DirEntry, ReaddirOptions, ReadStreamOptions } from "./nfs/common.js";
 export { Nfs2Client } from "./nfs/v2/client.js";
 export type { Nfs2LookupResult, Nfs2ReadResult } from "./nfs/v2/client.js";
 export { connectNfs2 } from "./nfs/v2/connect.js";

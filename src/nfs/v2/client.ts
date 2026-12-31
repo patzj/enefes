@@ -5,6 +5,8 @@ import {
   NFS_PROGRAM,
   pathComponents,
   readData,
+  readdirLimit,
+  type ReaddirOptions,
   readName,
   type ReadStreamOptions,
   streamFile,
@@ -110,12 +112,17 @@ export class Nfs2Client {
     return { data, eof, attributes };
   }
 
-  /** Lists all entries in server order, including "." and "..". */
-  async readdir(directory: Uint8Array): Promise<DirEntry[]> {
+  /**
+   * Lists all entries in server order, including "." and "..".
+   * Throws a RangeError if the listing exceeds `maxBytes`.
+   */
+  async readdir(directory: Uint8Array, options: ReaddirOptions = {}): Promise<DirEntry[]> {
+    const maxBytes = readdirLimit(options);
     const entries: DirEntry[] = [];
     // A uint32 round-trips the four opaque cookie bytes and compares by value.
     const requested = new Set<number>();
     let cookie = 0;
+    let received = 0;
 
     while (!requested.has(cookie)) {
       requested.add(cookie);
@@ -124,6 +131,13 @@ export class Nfs2Client {
         writer.writeUint32(cookie);
         writer.writeUint32(NFS2_MAXDATA);
       });
+
+      // Unique cookies alone would let a server grow the listing forever.
+      received += reader.remaining;
+      if (received > maxBytes) {
+        throw new RangeError("NFS readdir too large");
+      }
+
       readStatus(reader);
 
       while (reader.readBool()) {

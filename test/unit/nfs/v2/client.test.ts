@@ -176,6 +176,8 @@ describe("NFSv2 READ", () => {
 });
 
 describe("NFSv2 READDIR", () => {
+  const PAGE_BYTES = 32;
+
   it("preserves a leading U+FEFF in a 255-byte name", async () => {
     const name = "\uFEFF" + "é".repeat(126);
     const { client } = setup((_, results) => {
@@ -263,5 +265,63 @@ describe("NFSv2 READDIR", () => {
       results.writeUint32(256);
     });
     await expect(client.readdir(root)).rejects.toThrow("NFS name too long");
+  });
+
+  /** Serves `last` one-entry pages of PAGE_BYTES each, with unique cookies. */
+  function pagedDirectory(last = Infinity) {
+    let page = 0;
+    return setup((_, results) => {
+      page += 1;
+      results.writeEnum(0);
+      results.writeBool(true);
+      results.writeUint32(page);
+      results.writeString("a");
+      results.writeUint32(page);
+      results.writeBool(false);
+      results.writeBool(page === last);
+    });
+  }
+
+  it("stops a listing with endless unique cookies", async () => {
+    const { server, client } = pagedDirectory();
+    await expect(client.readdir(root, { maxBytes: PAGE_BYTES * 10 })).rejects.toThrow("NFS readdir too large");
+    expect(server.calls).toHaveLength(11);
+  });
+
+  it("limits listings by default", async () => {
+    let cookie = 0;
+    const { server, client } = setup((_, results) => {
+      results.writeEnum(0);
+      for (let index = 0; index < 1000; index += 1) {
+        cookie += 1;
+        results.writeBool(true);
+        results.writeUint32(cookie);
+        results.writeString("a".repeat(255));
+        results.writeUint32(cookie);
+      }
+      results.writeBool(false);
+      results.writeBool(false);
+    });
+    await expect(client.readdir(root)).rejects.toThrow("NFS readdir too large");
+    // Each page is 272,012 bytes, so the 16th crosses 4 MiB.
+    expect(server.calls).toHaveLength(16);
+  });
+
+  it("accepts a listing of exactly maxBytes", async () => {
+    const { client } = pagedDirectory(3);
+    expect(await client.readdir(root, { maxBytes: PAGE_BYTES * 3 })).toHaveLength(3);
+  });
+
+  it("rejects a final page that exceeds maxBytes and stays usable", async () => {
+    const { server, client } = pagedDirectory(3);
+    await expect(client.readdir(root, { maxBytes: PAGE_BYTES * 3 - 1 })).rejects.toThrow(RangeError);
+    expect(server.calls).toHaveLength(3);
+    await expect(client.rpc.call(100003, 2, 0)).resolves.toBeDefined();
+  });
+
+  it.each([0, -1, 1.5, NaN, Infinity])("rejects maxBytes %d before sending", async (maxBytes) => {
+    const { server, client } = pagedDirectory(1);
+    await expect(client.readdir(root, { maxBytes })).rejects.toThrow("NFS readdir limit invalid");
+    expect(server.calls).toHaveLength(0);
   });
 });
