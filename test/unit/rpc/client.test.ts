@@ -125,7 +125,7 @@ describe("RpcClient", () => {
   });
 
   it("refuses further calls after a record it could not read", async () => {
-    const server = fakeServer((call, results) => {
+    const server = fakeServer((_, results) => {
       results.writeFixedOpaque(new Uint8Array(64));
     });
     const client = new RpcClient(server, { maxRecordSize: 32 });
@@ -138,7 +138,7 @@ describe("RpcClient", () => {
   });
 
   it("returns replies that arrive within the timeout", async () => {
-    const server = fakeServer((call, results) => results.writeUint32(7));
+    const server = fakeServer((_, results) => results.writeUint32(7));
     const client = new RpcClient(server, { timeout: 1000 });
 
     expect((await client.call(1, 1, 0)).readUint32()).toBe(7);

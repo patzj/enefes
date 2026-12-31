@@ -6,7 +6,7 @@ import {
   writeRpcOpaqueAuth,
 } from "../../../src/rpc/auth.js";
 import { XdrReader } from "../../../src/xdr/reader.js";
-import XdrWriter from "../../../src/xdr/writer.js";
+import { XdrWriter } from "../../../src/xdr/writer.js";
 
 describe("readRpcOpaqueAuth", () => {
   it("reads an empty body", () => {
@@ -108,9 +108,7 @@ describe("readRpcOpaqueAuth", () => {
 
     expect(() => readRpcOpaqueAuth(reader)).toThrow(RangeError);
   });
-});
 
-describe("readRpcOpaqueAuth flavors", () => {
   it.each([RpcAuthFlavor.Sys, RpcAuthFlavor.Short])("reads flavor %i", (flavor) => {
     const reader = new XdrReader(Uint8Array.of(
       0, 0, 0, flavor,

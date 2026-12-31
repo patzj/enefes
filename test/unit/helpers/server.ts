@@ -1,7 +1,7 @@
 import { RpcAuthFlavor, readRpcOpaqueAuth, type RpcOpaqueAuth } from "../../../src/rpc/auth.js";
 import type { RpcSocket } from "../../../src/rpc/client.js";
 import { XdrReader } from "../../../src/xdr/reader.js";
-import XdrWriter from "../../../src/xdr/writer.js";
+import { XdrWriter } from "../../../src/xdr/writer.js";
 
 export type FakeCall = {
   program: number;
@@ -14,7 +14,7 @@ export type FakeCall = {
 /** Writes successful results to the reply, or returns raw reply body bytes. */
 export type FakeHandler = (call: FakeCall, results: XdrWriter) => number[] | void;
 
-/** Coordinate a pending stream operation without relying on timer delays. */
+/** Coordinates a pending stream operation without relying on timer delays. */
 export function signal() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => { resolve = done; });

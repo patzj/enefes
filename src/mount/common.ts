@@ -1,4 +1,4 @@
-import type XdrWriter from "../xdr/writer.js";
+import type { XdrWriter } from "../xdr/writer.js";
 
 export const MOUNT_PROGRAM = 100005;
 const MAX_PATH_LENGTH = 1024;

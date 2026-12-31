@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { MOUNT_PROGRAM, MOUNT_V3, MountError, MountStatus, mount, unmount } from "../../../src/mount/v3.js";
+import { MOUNT_PROGRAM, MountError, MountStatus } from "../../../src/mount/common.js";
+import { MOUNT_V3, mount, unmount } from "../../../src/mount/v3.js";
 import { RpcClient } from "../../../src/rpc/client.js";
 import { fakeServer } from "../helpers/server.js";
 
 describe("mount", () => {
   it("sends the export path and returns the root handle and auth flavors", async () => {
-    const server = fakeServer((call, results) => {
+    const server = fakeServer((_, results) => {
       results.writeEnum(MountStatus.Ok);
       results.writeOpaque(Uint8Array.of(1, 2, 3));
       results.writeArray([1, 0], (flavor) => results.writeEnum(flavor));
@@ -19,7 +20,7 @@ describe("mount", () => {
   });
 
   it("throws the mount status on failure", async () => {
-    const server = fakeServer((call, results) => {
+    const server = fakeServer((_, results) => {
       results.writeEnum(MountStatus.Access);
     });
 
@@ -32,7 +33,7 @@ describe("mount", () => {
 
   it("accepts a 64-byte handle", async () => {
     const handle = new Uint8Array(64).fill(1);
-    const server = fakeServer((call, results) => {
+    const server = fakeServer((_, results) => {
       results.writeEnum(MountStatus.Ok);
       results.writeOpaque(handle);
       results.writeArray([], () => {});

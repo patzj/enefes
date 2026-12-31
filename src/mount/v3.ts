@@ -2,8 +2,6 @@ import { readHandle } from "../nfs/v3/types.js";
 import type { RpcClient } from "../rpc/client.js";
 import { MOUNT_PROGRAM, MountError, MountStatus, writePath } from "./common.js";
 
-export { MOUNT_PROGRAM, MountError, MountStatus } from "./common.js";
-
 // MOUNT version 3 (RFC 1813, appendix I) hands out the root file handle
 // of an exported directory for use with NFSv3.
 export const MOUNT_V3 = 3;

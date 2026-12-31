@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MountStatus } from "../../../../src/mount/v3.js";
+import { MountStatus } from "../../../../src/mount/common.js";
 import { connectNfs3 } from "../../../../src/nfs/v3/connect.js";
 import { Nfs3Status } from "../../../../src/nfs/v3/types.js";
 import { authSys } from "../../../../src/rpc/auth.js";
@@ -8,13 +8,13 @@ import { writeFattr3, fattr } from "../../helpers/nfs.js";
 import { fakeServer } from "../../helpers/server.js";
 
 function servers() {
-  const portmap = fakeServer((call, results) => results.writeUint32(20048));
-  const mountd = fakeServer((call, results) => {
+  const portmap = fakeServer((_, results) => results.writeUint32(20048));
+  const mountd = fakeServer((_, results) => {
     results.writeEnum(MountStatus.Ok);
     results.writeOpaque(Uint8Array.of(7));
     results.writeArray([1], (flavor) => results.writeEnum(flavor));
   });
-  const nfsd = fakeServer((call, results) => {
+  const nfsd = fakeServer((_, results) => {
     results.writeEnum(Nfs3Status.Ok);
     writeFattr3(results, fattr());
   });
@@ -62,7 +62,7 @@ describe("connectNfs3", () => {
   });
 
   it("closes the mount connection when mounting fails", async () => {
-    const mountd = fakeServer((call, results) => results.writeEnum(MountStatus.Access));
+    const mountd = fakeServer((_, results) => results.writeEnum(MountStatus.Access));
 
     await expect(connectNfs3({ host: "10.0.0.2", connect: () => mountd, path: "/srv", mountPort: 1 }))
       .rejects.toThrow("MOUNT failed: Access");

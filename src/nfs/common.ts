@@ -59,18 +59,18 @@ export function pathComponents(path: string): string[] {
   return names;
 }
 
-type FileReader = {
+type StreamClient = {
   read(handle: Uint8Array, offset: bigint, count: number): Promise<{ data: Uint8Array; eof: boolean }>;
   close(): Promise<void>;
 };
 
 export function streamFile(
-  client: FileReader,
+  client: StreamClient,
   handle: Uint8Array,
+  chunkSize: number,
   options: ReadStreamOptions,
-  defaultChunkSize: number,
 ): ReadableStream<Uint8Array> {
-  const { end, chunkSize = defaultChunkSize, autoClose = false } = options;
+  const { end, autoClose = false } = options;
   let offset = options.start ?? 0n;
   let cancelled = false;
 

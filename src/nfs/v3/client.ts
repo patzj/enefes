@@ -21,8 +21,6 @@ import {
   writeHandle,
 } from "./types.js";
 
-export type { DirEntry, ReadStreamOptions } from "../common.js";
-
 // Fewer round trips than small reads while staying well under the default
 // maximum record size. Servers may still return less than requested.
 const DEFAULT_CHUNK_SIZE = 256 * 1024;
@@ -112,16 +110,16 @@ export class Nfs3Client {
    */
   async lookupPath(path: string, from = this.root): Promise<PathResult> {
     const names = pathComponents(path);
-    let result: LookupResult = { handle: from, attributes: undefined };
+    let handle = from;
+    let attributes: Fattr3 | undefined;
 
     for (const name of names) {
-      result = await this.lookup(result.handle, name);
+      const result = await this.lookup(handle, name);
+      handle = result.handle;
+      attributes = result.attributes;
     }
 
-    return {
-      handle: result.handle,
-      attributes: result.attributes ?? (await this.getattr(result.handle)),
-    };
+    return { handle, attributes: attributes ?? (await this.getattr(handle)) };
   }
 
   /**
@@ -168,9 +166,9 @@ export class Nfs3Client {
     const requested = new Set<bigint>();
     let cookie = 0n;
     let verifier: Uint8Array = new Uint8Array(NFS3_COOKIEVERFSIZE);
-    let eof = false;
 
-    while (!eof) {
+    // Any repeated cookie, not just the last, would loop forever.
+    while (!requested.has(cookie)) {
       requested.add(cookie);
       const reader = await this.rpc.call(NFS_PROGRAM, NFS_V3, Nfs3Procedure.ReadDir, (writer) => {
         writeHandle(writer, directory);
@@ -190,15 +188,12 @@ export class Nfs3Client {
         entries.push({ fileid, name });
       }
 
-      eof = reader.readBool();
-
-      // Any repeated cookie, not just the last, would loop forever.
-      if (!eof && requested.has(cookie)) {
-        throw new Error("NFS readdir made no progress");
+      if (reader.readBool()) {
+        return entries;
       }
     }
 
-    return entries;
+    throw new Error("NFS readdir made no progress");
   }
 
   /**
@@ -222,7 +217,7 @@ export class Nfs3Client {
       throw new RangeError("NFS chunk size out of range");
     }
 
-    return streamFile(this, handle, options, DEFAULT_CHUNK_SIZE);
+    return streamFile(this, handle, chunkSize, options);
   }
 
   /** Closes the connection to the NFS server. */
