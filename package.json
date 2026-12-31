@@ -1,6 +1,6 @@
 {
   "name": "enefes",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "TypeScript NFS client for Cloudflare Workers and modern JavaScript runtimes",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
