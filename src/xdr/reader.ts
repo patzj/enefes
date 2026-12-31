@@ -10,7 +10,7 @@ export class XdrReader {
    * @param bytes - Encoded data to read without copying.
    */
   constructor(bytes: Uint8Array) {
-    // Preserve XDR bounds within the RPC buffer
+    // Preserve XDR bounds within the RPC buffer.
     this.view = new DataView(
       bytes.buffer,
       bytes.byteOffset,
@@ -109,7 +109,7 @@ export class XdrReader {
       }
     }
 
-    // Map the XDR offset into the RPC buffer
+    // Map the XDR offset into the RPC buffer.
     const value = new Uint8Array(
       this.view.buffer,
       this.view.byteOffset + this.offset,
@@ -191,7 +191,7 @@ export class XdrReader {
    */
   readFloat(): number {
     this.ensureReadable(4);
-    const value = this.view.getFloat32(this.offset);
+    const value = this.view.getFloat32(this.offset, false);
     this.offset += 4;
     return value;
   }
@@ -204,7 +204,7 @@ export class XdrReader {
    */
   readDouble(): number {
     this.ensureReadable(8);
-    const value = this.view.getFloat64(this.offset);
+    const value = this.view.getFloat64(this.offset, false);
     this.offset += 8;
     return value;
   }

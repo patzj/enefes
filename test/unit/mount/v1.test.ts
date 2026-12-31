@@ -5,10 +5,10 @@ import { fakeServer } from "../helpers/server.js";
 describe("MOUNT v1", () => {
   it("mounts and unmounts using a fixed handle and no auth flavor list", async () => {
     const handle = new Uint8Array(32).fill(7);
-    const server = fakeServer((call, writer) => {
+    const server = fakeServer((call, results) => {
       if (call.procedure === 1) {
-        writer.writeUint32(0);
-        writer.writeFixedOpaque(handle);
+        results.writeUint32(0);
+        results.writeFixedOpaque(handle);
       }
     });
     const rpc = new RpcClient(server);
@@ -36,14 +36,14 @@ describe("MOUNT v1", () => {
   });
 
   it("preserves unknown unsigned statuses", async () => {
-    const server = fakeServer((_, writer) => writer.writeUint32(0xffffffff));
+    const server = fakeServer((_, results) => results.writeUint32(0xffffffff));
     const result = mountV1(new RpcClient(server), "/");
     await expect(result).rejects.toBeInstanceOf(MountError);
     await expect(result).rejects.toMatchObject({ status: 0xffffffff });
   });
 
   it("rejects a truncated handle", async () => {
-    const server = fakeServer((_, writer) => writer.writeUint32(0));
+    const server = fakeServer((_, results) => results.writeUint32(0));
     await expect(mountV1(new RpcClient(server), "/")).rejects.toThrow(RangeError);
   });
 });

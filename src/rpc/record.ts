@@ -64,7 +64,8 @@ export class RecordReader {
 
       // Empty fragments consume no part of the record size budget.
       if (length === 0 && !last) {
-        if (++emptyFragments > MAX_EMPTY_FRAGMENTS) {
+        emptyFragments += 1;
+        if (emptyFragments > MAX_EMPTY_FRAGMENTS) {
           throw new RangeError("RPC too many empty fragments");
         }
         continue;

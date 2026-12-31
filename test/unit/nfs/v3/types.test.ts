@@ -9,7 +9,7 @@ import {
   writeHandle,
 } from "../../../../src/nfs/v3/types.js";
 import { XdrReader } from "../../../../src/xdr/reader.js";
-import XdrWriter from "../../../../src/xdr/writer.js";
+import { XdrWriter } from "../../../../src/xdr/writer.js";
 import { fattr, writeFattr3 } from "../../helpers/nfs.js";
 
 describe("readStatus", () => {
@@ -18,17 +18,13 @@ describe("readStatus", () => {
   });
 
   it("throws NfsError with the status", () => {
-    const error = (() => {
-      try {
-        readStatus(new XdrReader(Uint8Array.of(0, 0, 0, 2)));
-      } catch (error) {
-        return error;
-      }
-    })();
+    const read = () => readStatus(new XdrReader(Uint8Array.of(0, 0, 0, 2)));
 
-    expect(error).toBeInstanceOf(NfsError);
-    expect(error).toHaveProperty("status", Nfs3Status.NoEnt);
-    expect(error).toHaveProperty("message", "NFS failed: NoEnt");
+    expect(read).toThrow(NfsError);
+    expect(read).toThrow(expect.objectContaining({
+      status: Nfs3Status.NoEnt,
+      message: "NFS failed: NoEnt",
+    }));
   });
 
   it("names unknown statuses by number", () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Nfs2Client, Nfs2Error, Nfs2FileType, Nfs2Status, RpcClient } from "../../../../src/index.js";
-import type XdrWriter from "../../../../src/xdr/writer.js";
+import type { XdrWriter } from "../../../../src/xdr/writer.js";
 import { fakeServer, type FakeHandler } from "../../helpers/server.js";
 
 const root = new Uint8Array(32).fill(1);
@@ -11,7 +11,7 @@ function setup(handler: FakeHandler) {
   return { server, client: new Nfs2Client(new RpcClient(server), root) };
 }
 
-function attributes(writer: XdrWriter, size = 0xffffffff) {
+function writeFattr2(writer: XdrWriter, size = 0xffffffff) {
   for (const value of [1, 0o100644, 2, 3, 4, size, 4096, 6, 7, 0x80000000, 0xffffffff,
     10, 111111, 20, 222222, 30, 333333]) {
     writer.writeUint32(value);
@@ -20,9 +20,9 @@ function attributes(writer: XdrWriter, size = 0xffffffff) {
 
 describe("NFSv2 attributes and lookup", () => {
   it("decodes unsigned fields and microsecond times for the mount root", async () => {
-    const { server, client } = setup((_, writer) => {
-      writer.writeEnum(0);
-      attributes(writer);
+    const { server, client } = setup((_, results) => {
+      results.writeEnum(0);
+      writeFattr2(results);
     });
     expect(await client.lookupPath("/./")).toEqual({
       handle: root,
@@ -40,10 +40,10 @@ describe("NFSv2 attributes and lookup", () => {
   });
 
   it("uses LOOKUP procedure 4 and the previous handle for each component", async () => {
-    const { server, client } = setup((_, writer) => {
-      writer.writeEnum(0);
-      writer.writeFixedOpaque(file);
-      attributes(writer, 12);
+    const { server, client } = setup((_, results) => {
+      results.writeEnum(0);
+      results.writeFixedOpaque(file);
+      writeFattr2(results, 12);
     });
     const name = "é".repeat(127) + "a";
     const result = await client.lookupPath("/dir//./" + name);
@@ -69,31 +69,31 @@ describe("NFSv2 attributes and lookup", () => {
   });
 
   it("rejects missing mandatory attributes", async () => {
-    const { client } = setup((_, writer) => {
-      writer.writeEnum(0);
-      writer.writeFixedOpaque(file);
+    const { client } = setup((_, results) => {
+      results.writeEnum(0);
+      results.writeFixedOpaque(file);
     });
     await expect(client.lookup(root, "a")).rejects.toThrow(RangeError);
   });
 
   it("throws typed errors before reading success fields", async () => {
-    const { client } = setup((_, writer) => writer.writeEnum(70));
+    const { client } = setup((_, results) => results.writeEnum(70));
     const result = client.getattr(root);
     await expect(result).rejects.toBeInstanceOf(Nfs2Error);
     await expect(result).rejects.toMatchObject({ status: Nfs2Status.Stale });
   });
 
   it("reports unknown statuses numerically", async () => {
-    const { client } = setup((_, writer) => writer.writeEnum(555));
+    const { client } = setup((_, results) => results.writeEnum(555));
     await expect(client.readdir(root)).rejects.toThrow("NFS failed: 555");
   });
 });
 
 function reads(size: number, ...chunks: number[][]) {
-  return setup((_, writer) => {
-    writer.writeEnum(0);
-    attributes(writer, size);
-    writer.writeOpaque(Uint8Array.from(chunks.shift() ?? []));
+  return setup((_, results) => {
+    results.writeEnum(0);
+    writeFattr2(results, size);
+    results.writeOpaque(Uint8Array.from(chunks.shift() ?? []));
   });
 }
 
@@ -129,10 +129,10 @@ describe("NFSv2 READ", () => {
   });
 
   it("rejects an oversized READ length before reading the payload", async () => {
-    const { client } = setup((_, writer) => {
-      writer.writeEnum(0);
-      attributes(writer);
-      writer.writeUint32(2);
+    const { client } = setup((_, results) => {
+      results.writeEnum(0);
+      writeFattr2(results);
+      results.writeUint32(2);
     });
     await expect(client.read(file, 0n, 1)).rejects.toThrow("NFS read returned too much data");
   });
@@ -178,24 +178,24 @@ describe("NFSv2 READ", () => {
 describe("NFSv2 READDIR", () => {
   it("preserves a leading U+FEFF in a 255-byte name", async () => {
     const name = "\uFEFF" + "é".repeat(126);
-    const { client } = setup((_, writer) => {
-      writer.writeEnum(0);
-      writer.writeBool(true);
-      writer.writeUint32(1);
-      writer.writeString(name);
-      writer.writeUint32(1);
-      writer.writeBool(false);
-      writer.writeBool(true);
+    const { client } = setup((_, results) => {
+      results.writeEnum(0);
+      results.writeBool(true);
+      results.writeUint32(1);
+      results.writeString(name);
+      results.writeUint32(1);
+      results.writeBool(false);
+      results.writeBool(true);
     });
     expect(await client.readdir(root)).toEqual([{ fileid: 1n, name }]);
   });
 
   it.each(["", "a/b", "a\0b"])("rejects invalid entry %j", async (name) => {
-    const { client } = setup((_, writer) => {
-      writer.writeEnum(0);
-      writer.writeBool(true);
-      writer.writeUint32(1);
-      writer.writeString(name);
+    const { client } = setup((_, results) => {
+      results.writeEnum(0);
+      results.writeBool(true);
+      results.writeUint32(1);
+      results.writeString(name);
     });
     await expect(client.readdir(root)).rejects.toThrow("NFS name invalid");
   });
@@ -203,16 +203,16 @@ describe("NFSv2 READDIR", () => {
   it("returns entries in order and echoes the last opaque cookie without a verifier", async () => {
     const cookie = Uint8Array.of(255, 0, 128, 3);
     let first = true;
-    const { server, client } = setup((_, writer) => {
-      writer.writeEnum(0);
+    const { server, client } = setup((_, results) => {
+      results.writeEnum(0);
       for (const name of first ? [".", ".."] : ["é"]) {
-        writer.writeBool(true);
-        writer.writeUint32(0xffffffff);
-        writer.writeString(name);
-        writer.writeFixedOpaque(name === "." ? new Uint8Array(4) : cookie);
+        results.writeBool(true);
+        results.writeUint32(0xffffffff);
+        results.writeString(name);
+        results.writeFixedOpaque(name === "." ? new Uint8Array(4) : cookie);
       }
-      writer.writeBool(false);
-      writer.writeBool(!first);
+      results.writeBool(false);
+      results.writeBool(!first);
       first = false;
     });
 
@@ -233,34 +233,34 @@ describe("NFSv2 READDIR", () => {
 
   it("rejects a cycle across multiple pages", async () => {
     const cookies = [1, 2, 1];
-    const { server, client } = setup((_, writer) => {
-      writer.writeEnum(0);
-      writer.writeBool(true);
-      writer.writeUint32(1);
-      writer.writeString("a");
-      writer.writeUint32(cookies.shift()!);
-      writer.writeBool(false);
-      writer.writeBool(false);
+    const { server, client } = setup((_, results) => {
+      results.writeEnum(0);
+      results.writeBool(true);
+      results.writeUint32(1);
+      results.writeString("a");
+      results.writeUint32(cookies.shift()!);
+      results.writeBool(false);
+      results.writeBool(false);
     });
     await expect(client.readdir(root)).rejects.toThrow("NFS readdir made no progress");
     expect(server.calls).toHaveLength(3);
   });
 
   it("rejects empty non-final pages", async () => {
-    const { client } = setup((_, writer) => {
-      writer.writeEnum(0);
-      writer.writeBool(false);
-      writer.writeBool(false);
+    const { client } = setup((_, results) => {
+      results.writeEnum(0);
+      results.writeBool(false);
+      results.writeBool(false);
     });
     await expect(client.readdir(root)).rejects.toThrow("NFS readdir made no progress");
   });
 
   it("rejects oversized names in replies", async () => {
-    const { client } = setup((_, writer) => {
-      writer.writeEnum(0);
-      writer.writeBool(true);
-      writer.writeUint32(1);
-      writer.writeUint32(256);
+    const { client } = setup((_, results) => {
+      results.writeEnum(0);
+      results.writeBool(true);
+      results.writeUint32(1);
+      results.writeUint32(256);
     });
     await expect(client.readdir(root)).rejects.toThrow("NFS name too long");
   });

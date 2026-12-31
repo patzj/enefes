@@ -20,6 +20,7 @@ export async function mountV1(rpc: RpcClient, path: string): Promise<MountV1Resu
   const reader = await rpc.call(MOUNT_PROGRAM, MOUNT_V1, MOUNTPROC_MNT, (writer) =>
     writePath(writer, path),
   );
+  // Unlike MOUNT v3, the v1 status is unsigned (RFC 1094, appendix A).
   const status = reader.readUint32();
 
   if (status !== MountStatus.Ok) {

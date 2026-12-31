@@ -5,7 +5,7 @@ import { fakeServer } from "./helpers/server.js";
 
 describe("getPort", () => {
   it("asks for the TCP port of a program version", async () => {
-    const server = fakeServer((call, results) => {
+    const server = fakeServer((_, results) => {
       results.writeUint32(20048);
     });
 
@@ -23,7 +23,7 @@ describe("getPort", () => {
   });
 
   it("rejects an unregistered program", async () => {
-    const server = fakeServer((call, results) => {
+    const server = fakeServer((_, results) => {
       results.writeUint32(0);
     });
 
@@ -31,7 +31,7 @@ describe("getPort", () => {
   });
 
   it("rejects a port outside the TCP range", async () => {
-    const server = fakeServer((call, results) => {
+    const server = fakeServer((_, results) => {
       results.writeUint32(0x10000);
     });
 

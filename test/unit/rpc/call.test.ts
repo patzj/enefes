@@ -6,7 +6,7 @@ import {
   writeRpcCallBody,
   writeRpcCallMessage,
 } from "../../../src/rpc/call.js";
-import XdrWriter from "../../../src/xdr/writer.js";
+import { XdrWriter } from "../../../src/xdr/writer.js";
 
 const body: RpcCallBody = {
   program: 0x90abcdef,

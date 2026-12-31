@@ -66,7 +66,7 @@ describe.each(versions)("$name", (version) => {
   it("lists the export", async () => {
     const client = await mount();
     const entries = await client.readdir(client.root);
-    expect(entries.map(entry => entry.name)).toEqual(
+    expect(entries.map((entry) => entry.name)).toEqual(
       expect.arrayContaining(["hello.txt", "empty.txt", "nested"]),
     );
   });

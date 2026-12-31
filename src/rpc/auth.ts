@@ -1,7 +1,9 @@
-import { XdrReader } from "../xdr/reader.js";
-import XdrWriter from "../xdr/writer.js";
+import type { XdrReader } from "../xdr/reader.js";
+import { XdrWriter } from "../xdr/writer.js";
 
 export const MAX_AUTH_BODY_LENGTH = 400;
+const MAX_MACHINE_NAME_LENGTH = 255;
+const MAX_AUTH_SYS_GIDS = 16;
 
 // Only flavors that NFS servers commonly use without extra key exchange.
 // AUTH_SHORT is accepted because servers may return it as an AUTH_SYS verifier.
@@ -10,9 +12,6 @@ export enum RpcAuthFlavor {
   Sys = 1,
   Short = 2,
 }
-
-const MAX_MACHINE_NAME_LENGTH = 255;
-const MAX_AUTH_SYS_GIDS = 16;
 
 export type AuthSysOptions = {
   uid: number;

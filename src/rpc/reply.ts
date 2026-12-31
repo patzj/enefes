@@ -1,4 +1,4 @@
-import { XdrReader } from "../xdr/reader.js";
+import type { XdrReader } from "../xdr/reader.js";
 import { type RpcOpaqueAuth, readRpcOpaqueAuth } from "./auth.js";
 import { RpcMessageType } from "./common.js";
 

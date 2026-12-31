@@ -1,6 +1,6 @@
 import { checkTimeout, withTimeout } from "../timeout.js";
 import { XdrReader } from "../xdr/reader.js";
-import XdrWriter from "../xdr/writer.js";
+import { XdrWriter } from "../xdr/writer.js";
 import { checkRpcOpaqueAuth, RpcAuthFlavor, type RpcOpaqueAuth } from "./auth.js";
 import { writeRpcCallMessage } from "./call.js";
 import { DEFAULT_MAX_RECORD_SIZE, frameRecord, RecordReader } from "./record.js";
@@ -25,6 +25,7 @@ export type RpcSocket = {
 };
 
 export type RpcClientOptions = {
+  /** Credential for every call. Defaults to AUTH_NONE. */
   credential?: RpcOpaqueAuth;
   /** Largest accepted reply in bytes. Defaults to 2 MiB. */
   maxRecordSize?: number;
@@ -194,10 +195,8 @@ export class RpcClient {
     // writeArgs may have closed the client.
     this.checkOpen();
 
-    // A failed write or record read can leave the stream mid-record, and a
-    // mismatched XID means replies are out of step. Later calls would then
-    // parse unrelated bytes, possibly file data, as replies. A late reply
-    // after a timeout would do the same.
+    // After a failed exchange, timeout, or XID mismatch, later calls could parse
+    // unrelated bytes, possibly file data, as their replies.
     let record: Uint8Array;
     try {
       const exchange = new Promise<Uint8Array>((resolve, reject) => {

@@ -118,33 +118,18 @@ export default {
 **Experimental:** NFSv2 support, including MOUNT v1, may change and may be removed in a later 0.x minor release.
 
 Use `connectNfs2` with a server that offers NFSv2 and MOUNT v1 over TCP.
+The rest of the [NFSv3 example](#using-nfsv3) works unchanged.
 
 ```ts
 import { connect } from "cloudflare:sockets";
 import { authSys, connectNfs2 } from "enefes";
 
-export default {
-  async fetch(request: Request): Promise<Response> {
-    const nfs = await connectNfs2({
-      host: "nas.example.com",
-      connect,
-      path: "/srv/media",
-      credential: authSys({ uid: 1000, gid: 1000 }),
-    });
-
-    try {
-      const path = decodeURIComponent(new URL(request.url).pathname);
-      const { handle, attributes } = await nfs.lookupPath(path);
-
-      return new Response(nfs.readStream(handle, { autoClose: true }), {
-        headers: { "content-length": String(attributes.size) },
-      });
-    } catch (error) {
-      await nfs.close().catch(() => {});
-      throw error;
-    }
-  },
-};
+const nfs = await connectNfs2({
+  host: "nas.example.com",
+  connect,
+  path: "/srv/media",
+  credential: authSys({ uid: 1000, gid: 1000 }),
+});
 ```
 
 - NFSv2 sizes and offsets are unsigned 32-bit values. Names are limited to 255 UTF-8 bytes.
@@ -155,7 +140,7 @@ export default {
 ## Server requirements
 
 - **TCP only.** Workers cannot use UDP.
-- **Unprivileged source ports.** Connections come from ports above 1024, so self-managed Linux exports need the `insecure` option.
+- **Unprivileged source ports.** Connections come from ports above 1023, so self-managed Linux exports need the `insecure` option.
 - **Reachable ports.** The portmapper (111), the mount daemon, and NFS (2049) must be reachable, or pass `mountPort` to skip the portmapper.
 - **Credentials.** Most servers reject `AUTH_NONE`; use `authSys()` with a uid and gid that can read the export.
 
@@ -167,14 +152,16 @@ export default {
 ## Runtime support
 
 `enefes` keeps its core portable across modern JavaScript runtimes by using only standard JavaScript and Web APIs:
-Web streams, `TextEncoder`/`TextDecoder`, and `crypto.getRandomValues`.
+Web streams, `TextEncoder`/`TextDecoder`, `crypto.getRandomValues`, and timers.
 
 ## Development
 
-Install dependencies and run the unit tests.
+Install dependencies, then run the linter, type checker, and unit tests.
 
 ```sh
 npm install
+npm run lint
+npm run typecheck
 npm test
 ```
 

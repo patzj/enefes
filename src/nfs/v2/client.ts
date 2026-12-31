@@ -80,7 +80,9 @@ export class Nfs2Client {
     let attributes: Fattr2 | undefined;
 
     for (const name of names) {
-      ({ handle, attributes } = await this.lookup(handle, name));
+      const result = await this.lookup(handle, name);
+      handle = result.handle;
+      attributes = result.attributes;
     }
 
     return { handle, attributes: attributes ?? (await this.getattr(handle)) };
@@ -152,7 +154,7 @@ export class Nfs2Client {
       throw new RangeError("NFS chunk size out of range");
     }
 
-    return streamFile(this, handle, options, NFS2_MAXDATA);
+    return streamFile(this, handle, chunkSize, options);
   }
 
   /** Closes the connection to the NFS server. */

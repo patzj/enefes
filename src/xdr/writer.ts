@@ -1,6 +1,6 @@
 import { paddingSize } from "./utils.js";
 
-export default class XdrWriter {
+export class XdrWriter {
   private readonly buffer: ArrayBuffer;
   private readonly view: DataView;
   private offset = 0;
@@ -221,7 +221,7 @@ export default class XdrWriter {
     }
 
     this.ensureWritable(4);
-    this.view.setFloat32(this.offset, value);
+    this.view.setFloat32(this.offset, value, false);
     this.offset += 4;
   }
 
@@ -238,7 +238,7 @@ export default class XdrWriter {
     }
 
     this.ensureWritable(8);
-    this.view.setFloat64(this.offset, value);
+    this.view.setFloat64(this.offset, value, false);
     this.offset += 8;
   }
 

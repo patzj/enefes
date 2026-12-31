@@ -5,15 +5,15 @@ import { fakeServer } from "../../helpers/server.js";
 const root = new Uint8Array(32).fill(19);
 
 function servers() {
-  const portmap = fakeServer((_, writer) => writer.writeUint32(20048));
-  const mountd = fakeServer((_, writer) => {
-    writer.writeUint32(0);
-    writer.writeFixedOpaque(root);
+  const portmap = fakeServer((_, results) => results.writeUint32(20048));
+  const mountd = fakeServer((_, results) => {
+    results.writeUint32(0);
+    results.writeFixedOpaque(root);
   });
-  const nfsd = fakeServer((_, writer) => {
-    writer.writeEnum(0);
-    writer.writeBool(false);
-    writer.writeBool(true);
+  const nfsd = fakeServer((_, results) => {
+    results.writeEnum(0);
+    results.writeBool(false);
+    results.writeBool(true);
   });
   const ports: Record<string, RpcSocket> = { 111: portmap, 20048: mountd, 2049: nfsd, 3050: nfsd };
   const addresses: string[] = [];
@@ -54,7 +54,7 @@ describe("connectNfs2", () => {
   });
 
   it("closes mountd on failure", async () => {
-    const server = fakeServer((_, writer) => writer.writeUint32(13));
+    const server = fakeServer((_, results) => results.writeUint32(13));
     await expect(connectNfs2({ host: "nas", path: "/", connect: () => server, mountPort: 1 }))
       .rejects.toThrow("MOUNT failed: Access");
     expect(server.closed).toBe(true);
