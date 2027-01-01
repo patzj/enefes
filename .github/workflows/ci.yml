@@ -28,3 +28,5 @@ jobs:
         run: npm run test:coverage
       - name: Build
         run: npm run build
+      - name: Test package
+        run: npm run test:package

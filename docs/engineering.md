@@ -47,6 +47,7 @@ Reproducible CI verification requires Node 24 and `npm ci` from the committed lo
 | `npm test` | Installed dependencies. Vitest may write temporary config or cache files under `node_modules/`. | All unit tests pass. |
 | `npm run test:coverage` | Same prerequisites as unit tests. Writes reports to `coverage/`. | All unit tests pass and the configured 80% aggregate line threshold is met. |
 | `npm run build` | Installed dependencies. Writes JavaScript, declarations, and source maps to `dist/`. | Build passes and the package entry points exist under `dist/`. |
+| `npm run test:package` | Installed dependencies and a completed build. Packs `dist/` and installs the tarball offline in a temporary consumer outside the repository, then removes it. | The installed package imports in Node ESM and its types compile under strict `NodeNext`. |
 | `npm run nfs:up`, `npm run test:integration`, `npm run nfs:down` | Docker Compose, an authorized local daemon, free loopback ports, and installed dependencies. Startup builds and starts the QEMU-backed server and may download build inputs. Teardown stops and removes the test containers and removes the Compose network. | The server becomes healthy. Integration passes for both NFS versions. Teardown removes the server started for the task. |
 
 See the [package scripts](../package.json), [coverage configuration](../vitest.config.ts), and [CI workflow](../.github/workflows/ci.yml). Check output paths before running commands in a read-only task.
