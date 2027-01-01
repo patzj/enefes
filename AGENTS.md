@@ -17,6 +17,14 @@
 - **Get maintainer approval for incompatible public changes.** This includes intentional changes to experimental APIs.
 - **Keep contracts and documentation current.** Update affected engineering contracts and documentation when their underlying behavior changes.
 
+# Pull Request Descriptions
+
+A good PR description tells the reviewer what changes, why it matters, and what evidence supports merging it. Use [PR #39](https://github.com/patzj/enefes/pull/39) as the model for level of detail.
+
+- **Summary.** Describe the change and its purpose. Include failure behavior or compatibility impact when it affects the review.
+- **Verification.** Lead with the strongest evidence specific to the change. Group routine checks and state any material gaps or environment differences. Link to detailed evidence when available.
+- Use those two sections. Keep file inventories, detailed logs, and release procedures in the diff, task, or linked evidence. Omit checkboxes and generated-by footers.
+
 # Coding Guidelines
 
 - **Keep comments useful.** Explain rationale, decisions, workarounds, or non-obvious behavior.
