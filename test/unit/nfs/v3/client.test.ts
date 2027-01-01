@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Nfs3Client } from "../../../../src/nfs/v3/client.js";
 import { FileType, Nfs3Procedure, Nfs3Status, NfsError, readHandle } from "../../../../src/nfs/v3/types.js";
+import { authSys } from "../../../../src/rpc/auth.js";
 import { RpcClient } from "../../../../src/rpc/client.js";
 import type { XdrWriter } from "../../../../src/xdr/writer.js";
 import { fattr, writeFattr3, writePostOpAttr } from "../../helpers/nfs.js";
@@ -210,6 +211,54 @@ describe("Nfs3Client", () => {
 
     expect(Array.from(result.data)).toEqual([998 & 0xff, 999 & 0xff]);
     expect(result.eof).toBe(true);
+  });
+
+  it("decodes a literal READ reply and drops its padding", async () => {
+    // Hand-encoded from RFC 5531 and RFC 1813 so the library's encoder is not involved.
+    const reply = Uint8Array.of(
+      0x80, 0x00, 0x00, 0x30, // Last fragment, 48 bytes
+      0x00, 0x00, 0x00, 0x00, // XID, copied from the request
+      0x00, 0x00, 0x00, 0x01, // REPLY
+      0x00, 0x00, 0x00, 0x00, // MSG_ACCEPTED
+      0x00, 0x00, 0x00, 0x00, // Verifier flavor AUTH_NONE
+      0x00, 0x00, 0x00, 0x00, // Verifier length
+      0x00, 0x00, 0x00, 0x00, // SUCCESS
+      0x00, 0x00, 0x00, 0x00, // NFS3_OK
+      0x00, 0x00, 0x00, 0x00, // No attributes
+      0x00, 0x00, 0x00, 0x03, // Count
+      0x00, 0x00, 0x00, 0x01, // EOF
+      0x00, 0x00, 0x00, 0x03, // Data length
+      0xa1, 0xb2, 0xc3, 0x00, // Data, then one padding byte
+    );
+    let output!: ReadableStreamDefaultController<Uint8Array>;
+    const socket = {
+      readable: new ReadableStream<Uint8Array>({
+        start(controller) {
+          output = controller;
+        },
+      }),
+      writable: new WritableStream<Uint8Array>({
+        write(request) {
+          // The XID follows the 4-byte record marker in both directions.
+          reply.set(request.subarray(4, 8), 4);
+          output.enqueue(reply);
+          output.close();
+        },
+      }),
+    };
+    const rpc = new RpcClient(socket, { credential: authSys({ uid: 1000, gid: 1000 }) });
+    const nfs = new Nfs3Client(rpc, Uint8Array.of(0));
+    const file = Uint8Array.of(2);
+
+    try {
+      const result = await nfs.read(file, 0n, 4);
+
+      expect(Array.from(result.data)).toEqual([0xa1, 0xb2, 0xc3]);
+      expect(result.eof).toBe(true);
+      expect(result.attributes).toBeUndefined();
+    } finally {
+      await nfs.close();
+    }
   });
 
   it("allows direct zero-count READ", async () => {
