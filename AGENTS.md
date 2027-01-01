@@ -19,7 +19,7 @@
 
 # Pull Request Descriptions
 
-A good PR description tells the reviewer what changes, why it matters, and what evidence supports merging it. Use [PR #39](https://github.com/patzj/enefes/pull/39) as the model for level of detail.
+A good PR description tells the reviewer what changes, why it matters, and what evidence supports merging it. Use one short Summary paragraph and a few Verification bullets by default. Add detail when it helps a reviewer understand the change, assess the evidence, or decide whether to merge.
 
 - **Summary.** Describe the change and its purpose. Include failure behavior or compatibility impact when it affects the review.
 - **Verification.** Lead with the strongest evidence specific to the change. Group routine checks and state any material gaps or environment differences. Link to detailed evidence when available.
