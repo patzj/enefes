@@ -37,5 +37,24 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
+      - name: Pack
+        id: pack
+        run: |
+          dir="$(mktemp -d "$RUNNER_TEMP/package.XXXXXX")"
+          npm pack --ignore-scripts --pack-destination "$dir"
+          shopt -s nullglob
+          tarballs=("$dir"/*.tgz)
+          if [ "${#tarballs[@]}" -ne 1 ]; then
+            echo "Expected one tarball, found ${#tarballs[@]}" >&2
+            exit 1
+          fi
+          sha512sum "${tarballs[0]}"
+          echo "tarball=${tarballs[0]}" >> "$GITHUB_OUTPUT"
+      - name: Test package
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: npm run test:package -- "${TARBALL:?}"
       - name: Publish
-        run: npm publish --provenance --access public
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: npm publish "${TARBALL:?}" --provenance --access public
