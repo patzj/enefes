@@ -17,7 +17,7 @@
 - **Get maintainer approval for incompatible public changes.** This includes intentional changes to experimental APIs.
 - **Keep contracts and documentation current.** Update affected engineering contracts and documentation when their underlying behavior changes.
 
-# Pull Request Descriptions
+# Pull Request Guidelines
 
 A good PR description tells the reviewer what changes, why it matters, and what evidence supports merging it. Use one short Summary paragraph and a few Verification bullets by default. Add detail when it helps a reviewer understand the change, assess the evidence, or decide whether to merge.
 
